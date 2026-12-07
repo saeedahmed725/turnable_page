@@ -186,7 +186,7 @@ TurnablePage(
 
 Keyboard navigation is on by default. Once the book is tapped or clicked, the arrow keys, Page Up/Down and Space turn one page, and Home/End go to the first and last page. In a right-to-left book the left arrow turns forward. Set `keyboardNavigation: false` to turn it off.
 
-Screen readers announce the current page and can turn pages with the adjust gestures. To translate the text, pass `semanticsValueBuilder: (i, count) => 'Page ${i + 1} sur $count'`.
+Screen readers announce the current page and can turn pages with the adjust gestures. To translate the text, pass `semanticsValueBuilder: (i, count) => 'صفحة ${i + 1} من $count'`.
 
 ## Image books
 
