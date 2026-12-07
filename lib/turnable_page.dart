@@ -12,3 +12,6 @@ export 'src/event/event_object.dart' show WidgetEvent, EventCallback;
 export 'src/widgets/turnable_page_view.dart';
 export 'src/widgets/turnable_pdf.dart';
 export 'src/widgets/turnable_images.dart';
+
+// Book-open route transition (independent of the reader).
+export 'book_open_transition.dart';

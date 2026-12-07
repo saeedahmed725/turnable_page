@@ -347,7 +347,7 @@ class _WidgetBookScreenState extends State<WidgetBookScreen> {
             enableDoubleTapZoom: false,
             showCover: true,
             mouseWheelNavigation: true,
-            showPageEdges: true
+            showPageEdges: true,
           ),
           onPageChanged: (left, right) {
             _currentPage.value = left;
@@ -440,7 +440,11 @@ class _WidgetBookScreenState extends State<WidgetBookScreen> {
               _PageContent(config: _pages[pageIndex]),
         ),
       ),
-      bottomNavigationBar: _BottomNav(controller: _controller, pages: _pages),
+      bottomNavigationBar: _BottomNav(
+        controller: _controller,
+        pages: _pages,
+        textDirection: _direction,
+      ),
     );
   }
 }
@@ -483,6 +487,76 @@ class _PageContent extends StatelessWidget {
         _PageType.repaintBoundary => _RepaintBoundaryPage(config: config),
         _PageType.interactive => _InteractivePage(config: config),
       },
+    );
+  }
+}
+
+class _ScrubberPreview extends StatelessWidget {
+  final _PageConfig page;
+  final int index;
+
+  const _ScrubberPreview({required this.page, required this.index});
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = switch (page.type) {
+      _PageType.gradient => Icons.auto_stories,
+      _PageType.networkImage => Icons.image_rounded,
+      _PageType.scrollable => Icons.article_rounded,
+      _PageType.repaintBoundary => Icons.animation_rounded,
+      _PageType.interactive => Icons.touch_app_rounded,
+    };
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(6),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [page.color.withValues(alpha: 0.65), page.color],
+          ),
+        ),
+        child: Stack(
+          children: [
+            Center(
+              child: Icon(
+                icon,
+                color: Colors.white.withValues(alpha: 0.9),
+                size: 28,
+              ),
+            ),
+            Positioned(
+              left: 6,
+              right: 6,
+              bottom: 5,
+              child: Text(
+                page.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 9,
+                  fontWeight: FontWeight.bold,
+                  shadows: [Shadow(color: Colors.black54, blurRadius: 3)],
+                ),
+              ),
+            ),
+            Positioned(
+              top: 4,
+              right: 4,
+              child: Text(
+                '${index + 1}',
+                style: const TextStyle(
+                  color: Colors.white70,
+                  fontSize: 8,
+                  shadows: [Shadow(color: Colors.black54, blurRadius: 3)],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -1000,13 +1074,49 @@ class _BottomNav extends StatelessWidget {
   final PageFlipController controller;
   final List<_PageConfig> pages;
 
-  const _BottomNav({required this.controller, required this.pages});
+  /// The book's reading direction, so the scrubber runs the same way.
+  final TextDirection? textDirection;
+
+  const _BottomNav({
+    required this.controller,
+    required this.pages,
+    this.textDirection,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 80,
       color: const Color(0xFF161B22),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Drag or tap to jump to any page. It follows page turns, runs
+            // right to left in RTL books, and previews the page while
+            // dragging.
+            PageScrubber(
+              controller: controller,
+              activeColor: const Color(0xFF00E5FF),
+              inactiveColor: Colors.white12,
+              labelStyle: const TextStyle(color: Colors.white70, fontSize: 13),
+              animate: true,
+              textDirection: textDirection,
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+              previewSize: const Size(64, 90),
+              previewBuilder: (context, i) =>
+                  _ScrubberPreview(page: pages[i], index: i),
+            ),
+            _buildButtons(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildButtons() {
+    return Container(
+      height: 64,
       padding: const EdgeInsets.symmetric(horizontal: 24),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
