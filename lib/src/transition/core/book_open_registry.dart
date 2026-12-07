@@ -1,6 +1,8 @@
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+import '../style/book_open_style.dart';
+
 /// A widget state that can be found by tag and measured on screen.
 ///
 /// Internal to the transition; implemented by the source and target states.
@@ -50,6 +52,42 @@ class BookOpenRegistry {
 
   static final Map<Object, List<BookOpenEndpoint>> _sources = {};
   static final Map<Object, List<BookOpenEndpoint>> _targets = {};
+  static final Map<Route<Object?>, List<BookOpenSheetBuilder>> _sheetProviders =
+      {};
+
+  /// Registers a sheet content provider bound to [route].
+  ///
+  /// Used by destination reader widgets (such as `TurnablePage` via
+  /// `BookOpenSheetProvider`) to supply real book pages automatically when
+  /// [BookOpenStyle.sheetBuilder] is not explicitly specified.
+  static void addSheetProvider(
+    Route<Object?> route,
+    BookOpenSheetBuilder provider,
+  ) {
+    final List<BookOpenSheetBuilder> list = _sheetProviders.putIfAbsent(
+      route,
+      () => [],
+    );
+    if (!list.contains(provider)) list.add(provider);
+  }
+
+  /// Unregisters a previously registered sheet content provider.
+  static void removeSheetProvider(
+    Route<Object?> route,
+    BookOpenSheetBuilder provider,
+  ) {
+    final List<BookOpenSheetBuilder>? list = _sheetProviders[route];
+    if (list == null) return;
+    list.remove(provider);
+    if (list.isEmpty) _sheetProviders.remove(route);
+  }
+
+  /// Returns the most recently registered sheet provider for [route], or `null`.
+  static BookOpenSheetBuilder? findSheetProvider(Route<Object?> route) {
+    final List<BookOpenSheetBuilder>? list = _sheetProviders[route];
+    if (list == null || list.isEmpty) return null;
+    return list.last;
+  }
 
   /// Registers a source endpoint.
   static void addSource(BookOpenEndpoint endpoint) =>

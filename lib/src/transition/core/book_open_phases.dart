@@ -9,15 +9,16 @@ import 'package:flutter/foundation.dart';
 class BookOpenPhases {
   /// Creates a phase layout. Every interval must lie within 0.0 and 1.0.
   const BookOpenPhases({
-    this.lift = const Interval(0.0, 0.1, curve: Curves.easeOut),
-    this.fly = const Interval(0.04, 0.36, curve: Curves.easeInOutCubic),
-    this.reveal = const Interval(0.33, 0.37),
-    this.open = const Interval(0.36, 0.76, curve: Curves.easeInOut),
-    this.zoom = const Interval(0.7, 1.0, curve: Curves.easeInOutCubic),
-    this.barrier = const Interval(0.0, 0.3, curve: Curves.easeOut),
+    this.lift = const Interval(0.0, 0.12, curve: Curves.easeOut),
+    this.fly = const Interval(0.04, 0.32, curve: Curves.easeInOutCubic),
+    this.reveal = const Interval(0.30, 0.34),
+    this.open = const Interval(0.32, 0.94),
+    this.zoom = const Interval(0.46, 0.96, curve: Curves.easeInOutCubic),
+    this.barrier = const Interval(0.0, 0.28, curve: Curves.easeOut),
   });
 
-  /// The default phase layout.
+  /// The default phase layout: lift → fly to center → 3D open + page riffle
+  /// overlapping with zoom into the destination.
   static const BookOpenPhases standard = BookOpenPhases();
 
   /// A layout without the 3D opening and zoom: the cover flies straight to
@@ -43,11 +44,11 @@ class BookOpenPhases {
 
   /// The destination becomes visible.
   ///
-  /// With [open], the destination appears underneath the closed cover.
-  /// Without it, the destination cross-fades over the cover.
+  /// With [open], the destination appears underneath the opening cover.
+  /// Without [open], the destination cross-fades over the cover.
   final Interval? reveal;
 
-  /// The cover, then a few pages, rotate open around the spine.
+  /// The cover, then the riffled pages, rotate open around the spine.
   final Interval? open;
 
   /// The open book grows from the closed position to the target.

@@ -10,6 +10,38 @@ import '../core/book_open_phases.dart';
 typedef BookOpenSheetBuilder =
     Widget Function(BuildContext context, int index, bool isBack);
 
+/// Builds a custom page-stack widget showing the book's paper thickness.
+///
+/// [thickness] goes from `1.0` when the book is closed to `0.0` as the pages
+/// open and zoom in.
+typedef BookOpenPageStackBuilder =
+    Widget Function(BuildContext context, double thickness, bool spineOnLeft);
+
+/// Which edge the book's spine sits on.
+enum BookOpenSpineSide {
+  /// Spine on the left (standard LTR books).
+  left,
+
+  /// Spine on the right (RTL books, e.g. Arabic, Hebrew, Japanese manga).
+  right,
+}
+
+/// Visual choreography for how the pages open during a book-open transition.
+enum BookOpenAnimationStyle {
+  /// **Style 1 (default — reference GIF style):**
+  /// The cover swings open outward around the spine, while stacked pages
+  /// sequentially unfold **inward** from the spine across the book (left →
+  /// right in LTR, right → left in RTL) with a curved translucent paper fold
+  /// until the destination lays completely flat.
+  unfold,
+
+  /// **Style 2 (3D spread flip):**
+  /// The cover and riffling pages all rotate outward in 3D around the spine
+  /// (right → left in LTR, left → right in RTL) as an open spread before
+  /// zooming into the destination.
+  flip,
+}
+
 /// Visual and timing configuration for a book-open transition.
 @immutable
 class BookOpenStyle {
@@ -19,18 +51,21 @@ class BookOpenStyle {
     this.duration = const Duration(milliseconds: 1400),
     this.reverseDuration,
     this.phases = BookOpenPhases.standard,
+    this.animationStyle = BookOpenAnimationStyle.unfold,
+    this.spineSide,
     this.liftScale = 1.05,
-    this.closedScale = 0.7,
+    this.closedScale = 0.64,
     this.openAngle = 180.0,
-    this.perspective = 0.0012,
-    this.riffleCount = 3,
+    this.perspective = 0.00055,
+    this.riffleCount = 4,
     this.pageColor = const Color(0xFFFBF8F1),
-    this.pageStackDepth = 6,
+    this.pageStackDepth = 8,
+    this.pageStackBuilder,
     this.sheetBuilder,
-    this.barrierColor = const Color(0x99000000),
+    this.barrierColor = const Color(0xCC111111),
     this.barrierBlur = 8.0,
-    this.shadowColor = const Color(0x66000000),
-    this.shadowBlur = 24.0,
+    this.shadowColor = const Color(0x73000000),
+    this.shadowBlur = 28.0,
     this.coverFit = BoxFit.contain,
     this.respectReduceMotion = true,
   }) : assert(liftScale > 0),
@@ -50,6 +85,14 @@ class BookOpenStyle {
   /// How the route animation is split into phases.
   final BookOpenPhases phases;
 
+  /// How pages open during the transition ([BookOpenAnimationStyle.unfold] or
+  /// [BookOpenAnimationStyle.flip]).
+  final BookOpenAnimationStyle animationStyle;
+
+  /// Which side the book's spine sits on. When `null`, follows the ambient
+  /// [Directionality] (`left` for LTR, `right` for RTL).
+  final BookOpenSpineSide? spineSide;
+
   /// Scale applied to the cover at the peak of the lift phase.
   final double liftScale;
 
@@ -64,8 +107,8 @@ class BookOpenStyle {
   /// Strength of the 3D perspective while sheets rotate.
   final double perspective;
 
-  /// Number of blank pages that turn after the cover before the destination
-  /// is revealed.
+  /// Number of pages that riffle open after the cover before the destination
+  /// is fully revealed.
   final int riffleCount;
 
   /// Paper color for riffled pages, the cover's inside and the page stack.
@@ -74,12 +117,15 @@ class BookOpenStyle {
   /// Number of page edges drawn under the book to show its thickness.
   final int pageStackDepth;
 
-  /// Custom faces for the turning sheets. Return `null`-like defaults by not
-  /// setting it: the cover's front is always the source widget, and other
-  /// faces are plain [pageColor] paper.
+  /// Custom page-stack thickness layer. When `null`, uses the built-in
+  /// stacked-paper edge painter.
+  final BookOpenPageStackBuilder? pageStackBuilder;
+
+  /// Custom faces for the turning sheets. Without it, the cover's front is
+  /// always the source widget, and other faces are plain [pageColor] paper.
   ///
   /// Called for the cover's back (`index == 0, isBack == true`) and both
-  /// sides of every riffled page.
+  /// sides of every riffled page (`index >= 1`).
   final BookOpenSheetBuilder? sheetBuilder;
 
   /// Color laid over the previous screen. `null` disables dimming.
@@ -94,7 +140,8 @@ class BookOpenStyle {
   /// Blur radius of the shadow under the flying cover at its peak.
   final double shadowBlur;
 
-  /// How the cover's original aspect ratio is fitted into the book rect.
+  /// How the cover's original aspect ratio is fitted into the closed book
+  /// rect.
   ///
   /// [BoxFit.contain] keeps the cover's proportions; [BoxFit.fill] stretches
   /// it to exactly match the target.
@@ -112,6 +159,8 @@ class BookOpenStyle {
     Duration? duration,
     Duration? reverseDuration,
     BookOpenPhases? phases,
+    BookOpenAnimationStyle? animationStyle,
+    BookOpenSpineSide? spineSide,
     double? liftScale,
     double? closedScale,
     double? openAngle,
@@ -119,6 +168,7 @@ class BookOpenStyle {
     int? riffleCount,
     Color? pageColor,
     int? pageStackDepth,
+    BookOpenPageStackBuilder? pageStackBuilder,
     BookOpenSheetBuilder? sheetBuilder,
     Color? barrierColor,
     double? barrierBlur,
@@ -131,6 +181,8 @@ class BookOpenStyle {
       duration: duration ?? this.duration,
       reverseDuration: reverseDuration ?? this.reverseDuration,
       phases: phases ?? this.phases,
+      animationStyle: animationStyle ?? this.animationStyle,
+      spineSide: spineSide ?? this.spineSide,
       liftScale: liftScale ?? this.liftScale,
       closedScale: closedScale ?? this.closedScale,
       openAngle: openAngle ?? this.openAngle,
@@ -138,6 +190,7 @@ class BookOpenStyle {
       riffleCount: riffleCount ?? this.riffleCount,
       pageColor: pageColor ?? this.pageColor,
       pageStackDepth: pageStackDepth ?? this.pageStackDepth,
+      pageStackBuilder: pageStackBuilder ?? this.pageStackBuilder,
       sheetBuilder: sheetBuilder ?? this.sheetBuilder,
       barrierColor: barrierColor ?? this.barrierColor,
       barrierBlur: barrierBlur ?? this.barrierBlur,
@@ -154,6 +207,8 @@ class BookOpenStyle {
       other.duration == duration &&
       other.reverseDuration == reverseDuration &&
       other.phases == phases &&
+      other.animationStyle == animationStyle &&
+      other.spineSide == spineSide &&
       other.liftScale == liftScale &&
       other.closedScale == closedScale &&
       other.openAngle == openAngle &&
@@ -161,6 +216,7 @@ class BookOpenStyle {
       other.riffleCount == riffleCount &&
       other.pageColor == pageColor &&
       other.pageStackDepth == pageStackDepth &&
+      other.pageStackBuilder == pageStackBuilder &&
       other.sheetBuilder == sheetBuilder &&
       other.barrierColor == barrierColor &&
       other.barrierBlur == barrierBlur &&
@@ -174,6 +230,8 @@ class BookOpenStyle {
     duration,
     reverseDuration,
     phases,
+    animationStyle,
+    spineSide,
     liftScale,
     closedScale,
     openAngle,
@@ -181,6 +239,7 @@ class BookOpenStyle {
     riffleCount,
     pageColor,
     pageStackDepth,
+    pageStackBuilder,
     sheetBuilder,
     barrierColor,
     barrierBlur,

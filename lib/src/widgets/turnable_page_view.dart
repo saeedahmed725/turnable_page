@@ -438,6 +438,27 @@ class _TurnablePageViewState extends State<TurnablePageView> {
     );
   }
 
+  /// Supplies real book pages to an enclosing [BookOpenRoute] transition
+  /// automatically so callers do not need to duplicate their page builder in
+  /// [BookOpenStyle.sheetBuilder].
+  Widget _buildTransitionSheet(BuildContext context, int index, bool isBack) {
+    final Color bg = _settings.pageBackgroundColor;
+    if (index <= 0 || widget.pageCount <= 0) {
+      return ColoredBox(color: bg);
+    }
+    final int targetPage = _currentPageIndex > 0
+        ? (_currentPageIndex - index).clamp(0, widget.pageCount - 1)
+        : index.clamp(0, widget.pageCount - 1);
+    Widget page = widget.builder(context, targetPage);
+    if (isBack) {
+      page = Opacity(opacity: 0.4, child: page);
+    }
+    return ColoredBox(
+      color: bg,
+      child: IgnorePointer(child: page),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final effectiveDir =
@@ -541,6 +562,14 @@ class _TurnablePageViewState extends State<TurnablePageView> {
       child: bookWidget,
     );
 
+    // In single-page (portrait) mode the curled flap folds into the phantom
+    // left half (x < 0) of the render box. Clip to the book's own bounds so
+    // the turning page never spills outside the book frame when the widget is
+    // smaller than the viewport.
+    if (_isSingleMode) {
+      content = ClipRect(child: content);
+    }
+
     if (_settings.enableZoom) {
       content = GestureDetector(
         onDoubleTap: _settings.enableDoubleTapZoom
@@ -600,18 +629,21 @@ class _TurnablePageViewState extends State<TurnablePageView> {
       },
     );
 
-    return Focus(
-      focusNode: _focusNode,
-      canRequestFocus: widget.settings.keyboardNavigation,
-      skipTraversal: !widget.settings.keyboardNavigation,
-      onKeyEvent: (node, event) => _onKey(node, event, isRtl),
-      child: Listener(
-        onPointerDown: _requestKeyboardFocus,
-        onPointerSignal: _onPointerSignal,
-        child: MouseRegion(
-          // A corner folded by hovering falls back when the mouse leaves.
-          onExit: (_) => _pageFlip.releaseCorner(),
-          child: content,
+    return BookOpenSheetProvider(
+      sheetBuilder: _buildTransitionSheet,
+      child: Focus(
+        focusNode: _focusNode,
+        canRequestFocus: widget.settings.keyboardNavigation,
+        skipTraversal: !widget.settings.keyboardNavigation,
+        onKeyEvent: (node, event) => _onKey(node, event, isRtl),
+        child: Listener(
+          onPointerDown: _requestKeyboardFocus,
+          onPointerSignal: _onPointerSignal,
+          child: MouseRegion(
+            // A corner folded by hovering falls back when the mouse leaves.
+            onExit: (_) => _pageFlip.releaseCorner(),
+            child: content,
+          ),
         ),
       ),
     );
