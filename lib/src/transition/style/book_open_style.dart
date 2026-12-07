@@ -60,6 +60,7 @@ class BookOpenStyle {
     this.riffleCount = 4,
     this.pageColor = const Color(0xFFFBF8F1),
     this.pageStackDepth = 8,
+    this.bookCornerRadius = 4.0,
     this.pageStackBuilder,
     this.sheetBuilder,
     this.barrierColor = const Color(0xCC111111),
@@ -73,6 +74,7 @@ class BookOpenStyle {
        assert(openAngle >= 0 && openAngle <= 180),
        assert(riffleCount >= 0),
        assert(pageStackDepth >= 0),
+       assert(bookCornerRadius >= 0),
        assert(barrierBlur >= 0),
        assert(shadowBlur >= 0);
 
@@ -116,6 +118,11 @@ class BookOpenStyle {
 
   /// Number of page edges drawn under the book to show its thickness.
   final int pageStackDepth;
+
+  /// Corner radius of the book's pages, so the page stack drawn behind the
+  /// cover follows the cover's rounded corners. Match it to your cover's
+  /// radius; `0` gives square pages.
+  final double bookCornerRadius;
 
   /// Custom page-stack thickness layer. When `null`, uses the built-in
   /// stacked-paper edge painter.
@@ -168,6 +175,7 @@ class BookOpenStyle {
     int? riffleCount,
     Color? pageColor,
     int? pageStackDepth,
+    double? bookCornerRadius,
     BookOpenPageStackBuilder? pageStackBuilder,
     BookOpenSheetBuilder? sheetBuilder,
     Color? barrierColor,
@@ -190,6 +198,7 @@ class BookOpenStyle {
       riffleCount: riffleCount ?? this.riffleCount,
       pageColor: pageColor ?? this.pageColor,
       pageStackDepth: pageStackDepth ?? this.pageStackDepth,
+      bookCornerRadius: bookCornerRadius ?? this.bookCornerRadius,
       pageStackBuilder: pageStackBuilder ?? this.pageStackBuilder,
       sheetBuilder: sheetBuilder ?? this.sheetBuilder,
       barrierColor: barrierColor ?? this.barrierColor,
@@ -216,6 +225,7 @@ class BookOpenStyle {
       other.riffleCount == riffleCount &&
       other.pageColor == pageColor &&
       other.pageStackDepth == pageStackDepth &&
+      other.bookCornerRadius == bookCornerRadius &&
       other.pageStackBuilder == pageStackBuilder &&
       other.sheetBuilder == sheetBuilder &&
       other.barrierColor == barrierColor &&
@@ -226,7 +236,7 @@ class BookOpenStyle {
       other.respectReduceMotion == respectReduceMotion;
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     duration,
     reverseDuration,
     phases,
@@ -239,6 +249,7 @@ class BookOpenStyle {
     riffleCount,
     pageColor,
     pageStackDepth,
+    bookCornerRadius,
     pageStackBuilder,
     sheetBuilder,
     barrierColor,
@@ -247,5 +258,5 @@ class BookOpenStyle {
     shadowBlur,
     coverFit,
     respectReduceMotion,
-  );
+  ]);
 }

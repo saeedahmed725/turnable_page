@@ -195,6 +195,11 @@ td code { white-space: nowrap; }
 .demos figure { margin: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
 .demos img { width: 100%; display: block; aspect-ratio: 4 / 3; object-fit: cover; background: var(--surface-2); }
 .demos figcaption { font-size: 13px; color: var(--muted); padding: 8px 12px; }
+.spotlight { display: grid; grid-template-columns: 300px 1fr; gap: 24px; align-items: center; margin: 0 0 18px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+.spotlight img { width: 100%; display: block; border-radius: 8px; background: var(--surface-2); }
+.spotlight h3 { margin-top: 0; }
+@media (max-width: 760px) { .spotlight { grid-template-columns: 1fr; } .spotlight img { max-width: 320px; margin: 0 auto; } }
 
 .playground {
   position: relative; height: 640px; border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
@@ -240,7 +245,7 @@ footer { border-top: 1px solid var(--border); padding-top: 22px; color: var(--mu
   </button>
   <a class="brand" href="#top">
     <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 7c-3-2-7-3-12-2v20c5-1 9 0 12 2V7z" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.8" stroke-linejoin="round"/><path d="M16 7c3-2 7-3 12-2v20c-5-1-9 0-12 2V7z" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.8" stroke-linejoin="round"/></svg>
-    Turnable Page <small>v2.1</small>
+    Turnable Page <small>v2.3</small>
   </a>
   <div class="spacer"></div>
   <nav>
@@ -271,6 +276,8 @@ footer { border-top: 1px solid var(--border); padding-top: 22px; color: var(--mu
   <a href="#feedback">Sound, haptics, keyboard</a>
   <a href="#images">Image books</a>
   <a href="#pdf">PDF viewer</a>
+  <a href="#pdf-search">PDF search and outline</a>
+  <a href="#book-open">Book-open transition</a>
   <a href="#rtl">Right-to-left books</a>
   <a href="#real-book">A real book</a>
   <a href="#shadows">Shadows and paper</a>
@@ -281,6 +288,8 @@ footer { border-top: 1px solid var(--border); padding-top: 22px; color: var(--mu
   <a href="#api-flip-settings">FlipSettings</a>
   <a href="#api-controller">PageFlipController</a>
   <a href="#api-pdf">TurnablePdf</a>
+  <a href="#api-pdf-controller">TurnablePdfController</a>
+  <a href="#api-book-open">BookOpenRoute and style</a>
   <h4>More</h4>
   <a href="#recipes">Recipes</a>
   <a href="#migration">Migrating</a>
@@ -313,11 +322,23 @@ footer { border-top: 1px solid var(--border); padding-top: 22px; color: var(--mu
     <figure><img loading="lazy" src="https://raw.githubusercontent.com/saeedahmed725/turnable_page/main/demo/responsiveness.gif" alt="Flutter flipbook switching between one and two pages as the window resizes"><figcaption>Responsive auto mode</figcaption></figure>
   </div>
 
+  <div class="spotlight">
+    <img loading="lazy" src="https://raw.githubusercontent.com/saeedahmed725/turnable_page/main/demo/book-open-transition.gif" alt="Flutter book-open route transition: a book cover flies out of a list, opens in 3D and zooms into a page-flip reader">
+    <div>
+      <h3>New: book-open transition</h3>
+      <p>Tap a cover in your list: it lifts, flies to the center, opens in 3D with its real pages unfolding, and zooms into the reader. Going back closes the book onto the shelf again.</p>
+      <p>Works with any widget and any screen, with <code>BookOpenSource</code>, <code>BookOpenRoute</code> and <code>BookOpenTarget</code>.</p>
+      <p><a class="btn" href="#book-open">How to use it</a></p>
+    </div>
+  </div>
+
   <div class="features">
     <a class="feature" href="#shadows"><b>Realistic page curl</b><span>Bending paper, a back side, and shadows on the fold, the spine and the page below.</span></a>
     <a class="feature" href="#gestures"><b>Interactive pages</b><span>Pages are live widgets, not screenshots. Taps can go to your content.</span></a>
     <a class="feature" href="#layout"><b>Single, double, auto</b><span>One page on phones, a book spread on tablets and desktop.</span></a>
-    <a class="feature" href="#pdf"><b>PDF flipbook</b><span>Open a PDF from an asset, a URL or a file, with tappable links.</span></a>
+    <a class="feature" href="#pdf"><b>PDF flipbook</b><span>Open a PDF from an asset, a URL, a file or bytes, with tappable links and passwords.</span></a>
+    <a class="feature" href="#pdf-search"><b>PDF search and outline</b><span>Highlighted matches, next and previous match, table of contents, go to page.</span></a>
+    <a class="feature" href="#book-open"><b>Book-open transition</b><span>A cover flies from your list, opens in 3D and zooms into the reader.</span></a>
     <a class="feature" href="#images"><b>Image books</b><span>Comics, manga, catalogs and albums, with the next pages loaded ahead.</span></a>
     <a class="feature" href="#real-book"><b>Hard covers and page edges</b><span>Stiff covers, page stacks that follow your reading, glossy paper.</span></a>
     <a class="feature" href="#scrubber"><b>Page scrubber</b><span>A slider to jump to any page, styled your way.</span></a>
@@ -332,7 +353,7 @@ footer { border-top: 1px solid var(--border); padding-top: 22px; color: var(--mu
 
 <section id="playground">
   <h2>Live playground</h2>
-  <p>This is the real package, built for the web. Drag the pages, change the options, then open <b>Code</b> to copy the matching <code>TurnablePage</code> setup.</p>
+  <p>This is the real package, built for the web. Drag the pages, change the options, then open <b>Code</b> to copy the matching <code>TurnablePage</code> setup. Under <b>Book-open transition</b>, tap the cover to open the book with the transition.</p>
   <div class="playground" id="pg">
     <button class="pg-start" id="pgStart" type="button">
       <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
@@ -347,7 +368,7 @@ footer { border-top: 1px solid var(--border); padding-top: 22px; color: var(--mu
   <h2>Installation</h2>
   <p>Add the package to <code>pubspec.yaml</code>:</p>
 <pre><code class="lang-yaml">dependencies:
-  turnable_page: ^2.2.0</code></pre>
+  turnable_page: ^2.3.0</code></pre>
   <p>Then import it:</p>
 <pre><code>import 'package:turnable_page/turnable_page.dart';</code></pre>
   <p>Turnable Page needs Dart 3.8 or later. It works on Android, iOS, web, Windows, macOS and Linux.</p>
@@ -512,6 +533,8 @@ controller.removeEventListener(PageFlipEvent.flip);</code></pre>
   builder: buildPage,
 )</code></pre>
   <p>Taps then always go to the page. Pages still turn by dragging, from anywhere including the corners, and from the controller.</p>
+  <h3>Freezing the book</h3>
+  <p><code>FlipSettings(enableGestures: false)</code> stops touches, drags, taps and the mouse from turning pages, at once, even during a touch. Use it while your app takes over the page, for a drawing or text-selection mode. The controller still turns pages.</p>
   <h3>Drag direction</h3>
   <p>In single-page mode, the turn direction normally depends on where the finger lands: the left 40% of the page means "previous". With <code>directionFromDrag: true</code>, the direction comes from the drag instead. Dragging right to left turns forward and left to right turns back, wherever the finger landed. This is mirrored for RTL books.</p>
   <h3>Grabbing the page</h3>
@@ -621,7 +644,18 @@ TurnablePdf.network(
 );
 
 // Local file path
-TurnablePdf.file('/storage/emulated/0/Download/book.pdf');</code></pre>
+TurnablePdf.file('/storage/emulated/0/Download/book.pdf');
+
+// Bytes you already have (downloaded, picked, generated)
+TurnablePdf.data(bytes, sourceName: 'report.pdf');
+
+// Any other source: pdfrx asks for the parts it needs
+TurnablePdf.custom(
+  read: (buffer, position, size) =&gt; myStore.read(buffer, position, size),
+  fileSize: myStore.length,
+  sourceName: 'secure:book-42',
+);</code></pre>
+  <p>PDF rendering uses <a href="https://pub.dev/packages/pdfrx">pdfrx</a>, which this package re-exports: <code>PdfDocument</code>, <code>PdfPage</code>, <code>PdfLink</code> and the rest of its API are available from <code>package:turnable_page/turnable_page.dart</code>, without adding pdfrx to your pubspec.</p>
   <h3>Loading and errors</h3>
 <pre><code>TurnablePdf.network(
   url,
@@ -630,7 +664,44 @@ TurnablePdf.file('/storage/emulated/0/Download/book.pdf');</code></pre>
     child: TextButton(onPressed: onRetry, child: Text('$title. Retry')),
   ),
 );</code></pre>
-  <p>Without builders, a shimmer is shown while loading and an error card with a retry button on failure. PDF rendering uses <a href="https://pub.dev/packages/pdfrx">pdfrx</a>.</p>
+  <p>Without builders, a shimmer is shown while loading and an error card with a retry button on failure.</p>
+  <p>Network downloads can report their progress, time out, send credentials on the web, and read only the needed parts of the file. <code>useProgressiveLoading</code> (every constructor) loads pages only when they are first shown, so large documents open faster:</p>
+<pre><code>final progress = ValueNotifier&lt;double?&gt;(null);
+
+TurnablePdf.network(
+  url,
+  onDownloadProgress: (received, [total]) =&gt;
+      progress.value = total == null ? null : received / total,
+  timeout: const Duration(seconds: 30),
+  withCredentials: true,    // web: send cookies (CORS)
+  preferRangeAccess: true,  // HTTP range requests when the server supports them
+  useProgressiveLoading: true,
+  loadingBuilder: (context, source) =&gt; ValueListenableBuilder(
+    valueListenable: progress,
+    builder: (context, value, _) =&gt; LinearProgressIndicator(value: value),
+  ),
+);</code></pre>
+  <h3>Password-protected PDFs</h3>
+<pre><code>TurnablePdf.file(
+  path,
+  passwordProvider: () =&gt; showPasswordDialog(context), // null gives up
+);</code></pre>
+  <p>The provider is asked again while the password is wrong. Without a password the document is first tried as is (<code>firstAttemptByEmptyPassword</code>).</p>
+  <h3>Page rendering and overlays</h3>
+<pre><code>TurnablePdf.asset(
+  'assets/plans.pdf',
+  pageOptions: const TurnablePdfPageOptions(
+    rotation: PdfPageRotation.clockwise90, // show every page turned
+    maximumDpi: 200,                       // lower memory on huge pages
+    backgroundColor: Color(0xFFF5F1E8),
+  ),
+  pageOverlaysBuilder: (context, page, index, constraints) =&gt; [
+    if (bookmarks.contains(index))
+      const Align(alignment: Alignment.topRight, child: Icon(Icons.bookmark)),
+  ],
+  onDocumentLoaded: (document) =&gt; print('${document.pages.length} pages'),
+)</code></pre>
+  <p><code>pageOverlaysBuilder</code> draws your widgets over each page; <code>page.width</code> and <code>page.height</code> give its size in PDF points to place things at PDF coordinates (the page is fitted and centered, like <code>BoxFit.contain</code>). Search highlights, links and overlays turn with <code>rotation</code>. <code>decorationBuilder</code> wraps the page image, to tint or frame it.</p>
   <h3>Links and zoom</h3>
   <p>Links in the PDF are tappable (<code>enableLinks</code>, on by default). A link to another page turns to it. To open web links, pass <code>onLinkTap</code>; it then receives every tapped link, links to pages included:</p>
 <pre><code>TurnablePdf.asset(
@@ -646,7 +717,108 @@ TurnablePdf.file('/storage/emulated/0/Download/book.pdf');</code></pre>
     }
   },
 )</code></pre>
-  <p>With zoom on, pages are rendered at a higher resolution (up to 3x, following <code>maxScale</code>), so text stays sharp when zoomed in.</p>
+  <p>With zoom on, pages are rendered at a higher resolution (up to 3x, following <code>maxScale</code>), so text stays sharp when zoomed in. With a <code>TurnablePdfController</code>, write <code>controller.goToDest(link.dest)</code> instead of computing the page index.</p>
+</section>
+
+<section id="pdf-search">
+  <h2>PDF search and outline</h2>
+  <p>Give <code>TurnablePdf</code> a <code>TurnablePdfController</code>. It turns pages like <code>PageFlipController</code> (it extends it), and adds what a PDF reader needs:</p>
+<pre><code>final controller = TurnablePdfController();
+
+TurnablePdf.asset('assets/book.pdf', controller: controller);</code></pre>
+  <h3>Search</h3>
+<pre><code>await controller.search('flutter');            // or a RegExp
+await controller.search('Flutter', caseInsensitive: false);
+await controller.nextMatch();                  // wraps to the first
+await controller.previousMatch();
+await controller.goToMatch(4);
+controller.clearSearch();                      // removes the highlights</code></pre>
+  <p>Every match is highlighted on its page, the selected one in a stronger color (<code>searchMatchColor</code> and <code>activeSearchMatchColor</code> on <code>TurnablePdf</code>). When the search ends, the first match on or after the current page is selected and turned to (<code>goToFirstMatch: false</code> to stay). Results arrive page by page, and a new search cancels the running one.</p>
+  <p>The controller notifies its listeners as results arrive, so a search bar rebuilds with <code>ListenableBuilder</code>:</p>
+<pre><code>ListenableBuilder(
+  listenable: controller,
+  builder: (context, _) =&gt; Row(children: [
+    if (controller.isSearching)
+      CircularProgressIndicator(value: controller.searchProgress)
+    else if (controller.searchQuery != null)
+      Text('${controller.currentMatchIndex + 1} / ${controller.matchCount}'),
+    IconButton(icon: const Icon(Icons.keyboard_arrow_up), onPressed: controller.previousMatch),
+    IconButton(icon: const Icon(Icons.keyboard_arrow_down), onPressed: controller.nextMatch),
+  ]),
+)</code></pre>
+  <h3>Go to a page or a chapter</h3>
+<pre><code>await controller.goToPageNumber(12);   // 1-based, as PDF readers number pages
+await controller.showPage(11);         // 0-based, like currentPageIndex
+await controller.goToPageNumber(12, animate: false); // jump
+
+final outline = await controller.loadOutline(); // table of contents
+for (final chapter in outline) {
+  print('${chapter.title} → page ${chapter.dest?.pageNumber}');
+}
+await controller.goToOutline(outline.first);</code></pre>
+  <p>Navigation turns the page with an animation, or jumps with <code>TurnablePdfController(animateNavigation: false)</code> or <code>animate: false</code> on a call. A page already on screen, also as the other half of a spread, is not turned to again.</p>
+  <h3>Everything else in pdfrx</h3>
+  <p><code>controller.document</code> is the loaded pdfrx <code>PdfDocument</code> (<code>null</code> while it loads). <code>getPageText(index)</code> returns the text of a page. Through the document you reach the rest of pdfrx: page sizes, permissions, links, annotations, rendering a page to an image for thumbnails or sharing.</p>
+<pre><code>final doc = controller.document!;
+final page = doc.pages[0];
+final image = await page.render(fullWidth: page.width * 2, fullHeight: page.height * 2);</code></pre>
+</section>
+
+<section id="book-open">
+  <h2>Book-open transition</h2>
+  <p>Open a reader with a book that flies out of your list: the cover lifts, flies to the center, opens in 3D around its spine with its pages riffling, and zooms into the reader until it fills the screen. Going back plays it in reverse, to where the cover is now, even after scrolling.</p>
+  <p>Three pieces linked by a <code>tag</code>, like <code>Hero</code>:</p>
+<pre><code>// 1. The cover, anywhere in your list. Any widget works.
+GestureDetector(
+  onTap: () =&gt; Navigator.of(context).push(
+    BookOpenRoute(
+      tag: book.id,
+      builder: (context) =&gt; ReaderScreen(book),
+    ),
+  ),
+  child: BookOpenSource(tag: book.id, child: BookCover(book)),
+)
+
+// 2. The route, pushed above.
+
+// 3. In the reader, optionally mark where the book lands.
+BookOpenTarget(
+  tag: book.id,
+  child: TurnablePage(pageCount: 120, builder: buildPage),
+)</code></pre>
+  <p><code>BookOpenSource</code> does not handle taps: you keep your own gestures. Without a <code>BookOpenTarget</code>, the book lands on the whole route area. The route is not opaque: the previous screen stays behind it, dimmed and blurred.</p>
+  <h3>Real pages while opening</h3>
+  <p>A <code>TurnablePage</code> in the reader (also inside <code>TurnablePdf</code> and <code>TurnableImages</code>) shows its own pages in the opening book, with no extra code. For another destination, wrap it in <code>BookOpenSheetProvider(sheetBuilder: ...)</code>, or set <code>BookOpenStyle.sheetBuilder</code>. The builder receives an <code>index</code> (0 is the inside of the cover, 1, 2... the riffled pages) and <code>isBack</code> for the side shown once a sheet turns past 90°.</p>
+  <h3>Styles</h3>
+<pre><code>BookOpenRoute(
+  tag: book.id,
+  builder: (context) =&gt; ReaderScreen(book),
+  style: const BookOpenStyle(
+    animationStyle: BookOpenAnimationStyle.flip, // or unfold (default)
+    duration: Duration(milliseconds: 1600),
+    riffleCount: 6,
+    pageColor: Color(0xFFFBF8F1),
+    pageStackDepth: 12,
+    bookCornerRadius: 8,
+    barrierBlur: 12,
+  ),
+)</code></pre>
+  <ul>
+    <li><b><code>unfold</code></b> (default): the cover swings open while the pages unfold inward from the spine, with a curved paper fold, until the reader lies flat.</li>
+    <li><b><code>flip</code></b>: the cover and the pages rotate outward in 3D as an open spread, then zoom in.</li>
+  </ul>
+  <h3>Phases and timing</h3>
+  <p>The animation is split into phases (<code>BookOpenPhases</code>): <code>lift</code>, <code>fly</code>, <code>reveal</code>, <code>open</code>, <code>zoom</code> and <code>barrier</code>. Each is an <code>Interval</code> of the route animation, so they can overlap, and any can be <code>null</code> to skip it. <code>BookOpenPhases.flyOnly</code> drops the 3D opening for a simple "card expands into a screen":</p>
+<pre><code>style: const BookOpenStyle(phases: BookOpenPhases.flyOnly)</code></pre>
+  <h3>Not only books</h3>
+  <p>The source and the destination can be any widgets: a recipe card opening into its details, a photo opening into a gallery. The transition uses only the Flutter SDK, and can be imported on its own:</p>
+<pre><code>import 'package:turnable_page/book_open_transition.dart';</code></pre>
+  <h3>Right to left and fallbacks</h3>
+  <ul>
+    <li>The spine follows the text direction (on the right in RTL apps). Force it with <code>spineSide: BookOpenSpineSide.right</code>.</li>
+    <li>When the source is missing or off-screen (a deep link, a rebuilt list), the page fades and scales in instead.</li>
+    <li>When the system asks for reduced motion, a plain fade is used (<code>respectReduceMotion</code>, on by default).</li>
+  </ul>
 </section>
 
 <section id="rtl">
@@ -752,6 +924,7 @@ TurnablePdf.file('/storage/emulated/0/Download/book.pdf');</code></pre>
   <div class="table-wrap"><table>
     <tr><th>Setting</th><th>Default</th><th>Description</th></tr>
     <tr><td><code>flipOnTap</code></td><td><code>true</code></td><td>Tap to turn, with the corners reserved for turning. Set <code>false</code> for tappable page content.</td></tr>
+    <tr><td><code>enableGestures</code></td><td><code>true</code></td><td>Touches, drags, taps and the mouse turn pages. <code>false</code> freezes the book; the controller still turns pages.</td></tr>
     <tr><td><code>showPageCorners</code></td><td><code>true</code></td><td>Fold a corner slightly under the mouse.</td></tr>
     <tr><td><code>cornerHoverSize</code></td><td><code>64</code></td><td>Hover area around a corner, in pixels.</td></tr>
     <tr><td><code>peekOnOpen</code></td><td><code>false</code></td><td>Fold the first page's corner once when the book appears.</td></tr>
@@ -815,6 +988,7 @@ TurnablePdf.file('/storage/emulated/0/Download/book.pdf');</code></pre>
     <tr><td><code>pageCount</code></td><td><code>int</code></td><td>Total pages.</td></tr>
     <tr><td><code>hasNextPage</code> / <code>hasPreviousPage</code></td><td><code>bool</code></td><td>Whether a turn is possible.</td></tr>
     <tr><td><code>hasClients</code></td><td><code>bool</code></td><td>Whether a book is attached.</td></tr>
+    <tr><td><code>isPageVisible(index)</code></td><td><code>bool</code></td><td>Whether a page is on screen, also as the other half of a spread.</td></tr>
     <tr><td><code>isZoomed</code></td><td><code>bool</code></td><td>Whether the page is zoomed in.</td></tr>
     <tr><td><code>resetZoom()</code></td><td><code>void</code></td><td>Zoom back out.</td></tr>
     <tr><td><code>startAutoPlay({interval, loop, stopOnTouch})</code> / <code>stopAutoPlay()</code></td><td><code>void</code></td><td>Turn pages on a timer. <code>isAutoPlaying</code> tells whether it runs.</td></tr>
@@ -827,14 +1001,26 @@ TurnablePdf.file('/storage/emulated/0/Download/book.pdf');</code></pre>
 
 <section id="api-pdf">
   <h2>TurnablePdf</h2>
-  <p>Constructors: <code>TurnablePdf.asset(path)</code>, <code>TurnablePdf.network(url)</code> and <code>TurnablePdf.file(path)</code>. Call <code>TurnablePdf.initPDFLoaders()</code> once at startup.</p>
+  <p>Constructors: <code>TurnablePdf.asset(path)</code>, <code>TurnablePdf.network(url)</code>, <code>TurnablePdf.file(path)</code>, <code>TurnablePdf.data(bytes)</code> and <code>TurnablePdf.custom(read:, fileSize:, sourceName:)</code>. Call <code>TurnablePdf.initPDFLoaders()</code> once at startup.</p>
   <div class="table-wrap"><table>
     <tr><th>Parameter</th><th>Default</th><th>Description</th></tr>
     <tr><td><code>pageViewMode</code></td><td><code>single</code></td><td>Page layout.</td></tr>
-    <tr><td><code>controller</code></td><td><code>null</code></td><td>Navigation and state.</td></tr>
+    <tr><td><code>controller</code></td><td><code>null</code></td><td>A <a href="#api-pdf-controller"><code>TurnablePdfController</code></a> for search, outline and the document, or a <code>PageFlipController</code>.</td></tr>
     <tr><td><code>settings</code></td><td><code>null</code></td><td><code>FlipSettings</code> for the book.</td></tr>
     <tr><td><code>onPageChanged</code></td><td><code>null</code></td><td><code>(leftIndex, rightIndex)</code>.</td></tr>
     <tr><td><code>headers</code></td><td><code>null</code></td><td>HTTP headers (network only).</td></tr>
+    <tr><td><code>onDownloadProgress</code></td><td><code>null</code></td><td><code>(received, [total])</code> during the download (network only).</td></tr>
+    <tr><td><code>timeout</code></td><td><code>null</code></td><td>Gives up the download after this long (network only).</td></tr>
+    <tr><td><code>withCredentials</code></td><td><code>false</code></td><td>Web: send cookies and credentials (network only).</td></tr>
+    <tr><td><code>preferRangeAccess</code></td><td><code>false</code></td><td>Read only the needed parts with HTTP range requests (network only).</td></tr>
+    <tr><td><code>useProgressiveLoading</code></td><td><code>false</code></td><td>Load pages when first shown, for faster opening.</td></tr>
+    <tr><td><code>passwordProvider</code></td><td><code>null</code></td><td>Asked for the password of a protected PDF.</td></tr>
+    <tr><td><code>firstAttemptByEmptyPassword</code></td><td><code>true</code></td><td>Try without a password first.</td></tr>
+    <tr><td><code>onDocumentLoaded</code></td><td><code>null</code></td><td>Receives the pdfrx <code>PdfDocument</code> once it opens.</td></tr>
+    <tr><td><code>pageOptions</code></td><td>defaults</td><td><code>TurnablePdfPageOptions(maximumDpi, rotation, backgroundColor, decorationBuilder)</code>.</td></tr>
+    <tr><td><code>pageOverlaysBuilder</code></td><td><code>null</code></td><td>Your widgets drawn over each page.</td></tr>
+    <tr><td><code>searchMatchColor</code></td><td>yellow</td><td>Color of the search matches.</td></tr>
+    <tr><td><code>activeSearchMatchColor</code></td><td>orange</td><td>Color of the selected match.</td></tr>
     <tr><td><code>loadingBuilder</code></td><td>shimmer</td><td>Shown while the document loads.</td></tr>
     <tr><td><code>errorBuilder</code></td><td>error card</td><td>Shown when loading fails, with a retry callback.</td></tr>
     <tr><td><code>aspectRatio</code></td><td><code>2/3</code></td><td>Override the page ratio.</td></tr>
@@ -843,6 +1029,56 @@ TurnablePdf.file('/storage/emulated/0/Download/book.pdf');</code></pre>
     <tr><td><code>enableLinks</code></td><td><code>true</code></td><td>Tappable PDF links. Links to a page turn to it.</td></tr>
     <tr><td><code>onLinkTap</code></td><td><code>null</code></td><td>Receives every tapped <code>PdfLink</code>, to open web links.</td></tr>
     <tr><td><code>textDirection</code></td><td>ambient</td><td>Reading direction.</td></tr>
+  </table></div>
+</section>
+
+<section id="api-pdf-controller">
+  <h2>TurnablePdfController</h2>
+  <p>Extends <a href="#api-controller"><code>PageFlipController</code></a>: every member above works too. <code>TurnablePdfController({animateNavigation = true})</code>.</p>
+  <div class="table-wrap"><table>
+    <tr><th>Member</th><th>Returns</th><th>Description</th></tr>
+    <tr><td><code>document</code></td><td><code>PdfDocument?</code></td><td>The loaded pdfrx document.</td></tr>
+    <tr><td><code>isDocumentLoaded</code> / <code>documentPageCount</code></td><td><code>bool</code> / <code>int</code></td><td>Whether it is loaded, and its page count (known before the book's first layout).</td></tr>
+    <tr><td><code>search(query, {caseInsensitive, goToFirstMatch, animate})</code></td><td><code>Future&lt;List&lt;PdfSearchMatch&gt;&gt;</code></td><td>Search a <code>String</code> or <code>RegExp</code> and highlight the matches.</td></tr>
+    <tr><td><code>nextMatch()</code> / <code>previousMatch()</code> / <code>goToMatch(i)</code></td><td><code>Future&lt;bool&gt;</code></td><td>Select a match and show its page.</td></tr>
+    <tr><td><code>clearSearch()</code></td><td><code>void</code></td><td>Cancel the search and remove the highlights.</td></tr>
+    <tr><td><code>searchMatches</code> / <code>matchCount</code></td><td><code>List</code> / <code>int</code></td><td>Matches found so far, in page order.</td></tr>
+    <tr><td><code>currentMatch</code> / <code>currentMatchIndex</code></td><td><code>PdfSearchMatch?</code> / <code>int</code></td><td>The selected match (<code>-1</code> when none).</td></tr>
+    <tr><td><code>matchesOnPage(index)</code></td><td><code>List</code></td><td>Matches on one page.</td></tr>
+    <tr><td><code>isSearching</code> / <code>searchProgress</code> / <code>searchQuery</code></td><td><code>bool</code> / <code>double</code> / <code>Pattern?</code></td><td>State of the running search.</td></tr>
+    <tr><td><code>goToPageNumber(n, {animate})</code></td><td><code>Future&lt;bool&gt;</code></td><td>Show a page by its 1-based number.</td></tr>
+    <tr><td><code>showPage(index, {animate})</code></td><td><code>Future&lt;bool&gt;</code></td><td>Show a page by its 0-based index.</td></tr>
+    <tr><td><code>goToDest(dest)</code> / <code>goToOutline(node)</code></td><td><code>Future&lt;bool&gt;</code></td><td>Show the page a link destination or an outline entry points to.</td></tr>
+    <tr><td><code>loadOutline()</code></td><td><code>Future&lt;List&lt;PdfOutlineNode&gt;&gt;</code></td><td>The table of contents.</td></tr>
+    <tr><td><code>getPageText(index)</code></td><td><code>Future&lt;String?&gt;</code></td><td>The text of a page.</td></tr>
+  </table></div>
+  <p><code>PdfSearchMatch</code> has <code>pageIndex</code>, <code>pageNumber</code>, <code>text</code>, <code>start</code>, <code>end</code> and <code>rects</code> (one box per line, in PDF points from the top-left corner of the page).</p>
+</section>
+
+<section id="api-book-open">
+  <h2>BookOpenRoute and style</h2>
+  <p><code>BookOpenRoute({tag, builder, style, maintainState, settings, fullscreenDialog})</code>, <code>BookOpenSource({tag, child})</code>, <code>BookOpenTarget({tag, child})</code>, <code>BookOpenSheetProvider({sheetBuilder, child})</code>.</p>
+  <h3>BookOpenStyle</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Option</th><th>Default</th><th>Description</th></tr>
+    <tr><td><code>duration</code> / <code>reverseDuration</code></td><td><code>1400 ms</code> / same</td><td>Opening and closing time.</td></tr>
+    <tr><td><code>animationStyle</code></td><td><code>unfold</code></td><td><code>unfold</code> or <code>flip</code>.</td></tr>
+    <tr><td><code>phases</code></td><td><code>BookOpenPhases.standard</code></td><td>Lift, fly, reveal, open, zoom, barrier intervals; <code>flyOnly</code> skips the 3D opening.</td></tr>
+    <tr><td><code>spineSide</code></td><td>text direction</td><td><code>BookOpenSpineSide.left</code> or <code>right</code>.</td></tr>
+    <tr><td><code>liftScale</code></td><td><code>1.05</code></td><td>Cover scale at the top of the lift.</td></tr>
+    <tr><td><code>closedScale</code></td><td><code>0.64</code></td><td>Size of the closed book in the center, as a fraction of the target.</td></tr>
+    <tr><td><code>openAngle</code></td><td><code>180</code></td><td>How far the cover and pages swing open, in degrees.</td></tr>
+    <tr><td><code>perspective</code></td><td><code>0.00055</code></td><td>Strength of the 3D perspective.</td></tr>
+    <tr><td><code>riffleCount</code></td><td><code>4</code></td><td>Pages that riffle after the cover.</td></tr>
+    <tr><td><code>pageColor</code></td><td>cream</td><td>Paper of the riffled pages, the inside of the cover and the page stack.</td></tr>
+    <tr><td><code>pageStackDepth</code></td><td><code>8</code></td><td>Page edges drawn under the book.</td></tr>
+    <tr><td><code>pageStackBuilder</code></td><td><code>DefaultPageStack</code></td><td>Your own thickness layer.</td></tr>
+    <tr><td><code>bookCornerRadius</code></td><td><code>4</code></td><td>Match it to your cover's radius.</td></tr>
+    <tr><td><code>sheetBuilder</code></td><td>reader pages or paper</td><td>Faces of the turning sheets.</td></tr>
+    <tr><td><code>barrierColor</code> / <code>barrierBlur</code></td><td>dark / <code>8</code></td><td>Dim and blur of the previous screen; <code>null</code> / <code>0</code> turn them off.</td></tr>
+    <tr><td><code>shadowColor</code> / <code>shadowBlur</code></td><td>black 45% / <code>28</code></td><td>Shadow under the flying cover.</td></tr>
+    <tr><td><code>coverFit</code></td><td><code>BoxFit.contain</code></td><td>How the cover's ratio fits the closed book.</td></tr>
+    <tr><td><code>respectReduceMotion</code></td><td><code>true</code></td><td>Plain fade when the system asks for less motion.</td></tr>
   </table></div>
 </section>
 
@@ -894,6 +1130,12 @@ Text('${page + 1} / ${pages.length}');</code></pre>
 
 <section id="migration">
   <h2>Migrating</h2>
+  <h3>To 2.3</h3>
+  <ul>
+    <li><b><code>PdfSource</code> has two new values</b>, <code>data</code> and <code>custom</code>. Add them to any <code>switch</code> over it.</li>
+    <li><b>The <code>dpi</code> parameter of <code>TurnablePdf.file</code> is deprecated</b>: it was never used. Use <code>pageOptions: TurnablePdfPageOptions(maximumDpi: ...)</code>.</li>
+    <li>For search and outline, replace a <code>PageFlipController</code> given to <code>TurnablePdf</code> with a <code>TurnablePdfController</code>. Everything else stays the same.</li>
+  </ul>
   <h3>To 2.2</h3>
   <ul>
     <li><b><code>PaperBoundaryDecoration</code> is removed</b>, with the <code>paperBoundaryDecoration</code> and <code>pagesBoundaryIsEnabled</code> parameters. Delete these arguments. For the look of a real book, use <code>FlipSettings(showPageEdges: true)</code>.</li>

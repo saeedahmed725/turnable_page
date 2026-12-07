@@ -66,6 +66,10 @@ class _FlightGeometry {
 }
 
 class _BookOpenTransitionLayerState extends State<BookOpenTransitionLayer> {
+  static const ValueKey<String> _destSlotKey = ValueKey<String>(
+    '_book_open_destination_slot',
+  );
+
   final GlobalKey _layerKey = GlobalKey();
   final GlobalKey _destContainerKey = GlobalKey();
   final GlobalKey _destBoundaryKey = GlobalKey();
@@ -443,8 +447,9 @@ class _BookOpenTransitionLayerState extends State<BookOpenTransitionLayer> {
         final BookOpenPhases phases = style.phases;
         final bool settled = t >= 1.0;
 
-        final _FlightGeometry? flight =
-            reduceMotion || phases.fly == null ? null : _resolveFlight();
+        final _FlightGeometry? flight = reduceMotion || phases.fly == null
+            ? null
+            : _resolveFlight();
 
         // Fallback path (no source, off-screen, fly == null, or reduce motion).
         if (flight == null) {
@@ -457,15 +462,12 @@ class _BookOpenTransitionLayerState extends State<BookOpenTransitionLayer> {
             fit: StackFit.expand,
             children: [
               _buildBarrier(evaluatePhase(phases.barrier, t)),
-              ExcludeSemantics(
-                excluding: !settled,
-                child: Opacity(
-                  opacity: reveal,
-                  child: ClipPath(
-                    clipBehavior: Clip.none,
-                    child: Transform.scale(scale: scale, child: destChild),
-                  ),
-                ),
+              _buildDestinationSlot(
+                destChild: destChild!,
+                settled: settled,
+                opacity: reveal,
+                transform: Matrix4.diagonal3Values(scale, scale, 1.0),
+                transformAlignment: Alignment.center,
               ),
             ],
           );
@@ -490,18 +492,11 @@ class _BookOpenTransitionLayerState extends State<BookOpenTransitionLayer> {
             fit: StackFit.expand,
             children: [
               _buildBarrier(evaluatePhase(phases.barrier, t)),
-              ExcludeSemantics(
-                excluding: !settled,
-                child: Opacity(
-                  opacity: reveal,
-                  child: ClipPath(
-                    clipBehavior: Clip.none,
-                    child: Transform(
-                      transform: Matrix4.identity(),
-                      child: destChild,
-                    ),
-                  ),
-                ),
+              _buildDestinationSlot(
+                destChild: destChild!,
+                settled: settled,
+                opacity: reveal,
+                transform: Matrix4.identity(),
               ),
               if (!settled && reveal < 1.0)
                 _buildFlyOnlyShuttle(
@@ -623,7 +618,9 @@ class _BookOpenTransitionLayerState extends State<BookOpenTransitionLayer> {
     } else if (hasDestSnapshot) {
       destOpacity = 0.0;
     } else {
-      destOpacity = destUnfold <= 0.002 ? 0.0 : (destUnfold / 0.08).clamp(0.0, 1.0);
+      destOpacity = destUnfold <= 0.002
+          ? 0.0
+          : (destUnfold / 0.08).clamp(0.0, 1.0);
     }
 
     final Matrix4 destMatrix;
@@ -647,7 +644,10 @@ class _BookOpenTransitionLayerState extends State<BookOpenTransitionLayer> {
         curve: Curves.easeOut,
       ).transform(t);
       final Rect clipBounds = Rect.lerp(bookRect, flight.bounds, outerClipT)!;
-      destClipper = _FixedRectPathClipper(clipBounds);
+      destClipper = _FixedRectPathClipper(
+        clipBounds,
+        radius: style.bookCornerRadius * (1.0 - outerClipT),
+      );
       destClipBehavior = Clip.antiAlias;
     }
 
@@ -765,22 +765,36 @@ class _BookOpenTransitionLayerState extends State<BookOpenTransitionLayer> {
                     children: [
                       // Flat interior page lying directly beneath the opening
                       // cover so no dark gap shows behind the cover at F40.
-                      _buildSheetFace(
-                        context,
-                        math.max(1, previewLayers),
-                        isBack: false,
-                        resolvedBuilder: resolvedSheetBuilder,
-                      ),
-                      if (coverAngle > 2.0 && coverAngle < 105.0)
-                        BookOpenCastShadow(
-                          strength: math.sin(coverAngle * math.pi / 180.0),
-                          spread: ui.lerpDouble(
-                            0.62,
-                            0.20,
-                            (coverAngle / 105.0).clamp(0.0, 1.0),
-                          )!,
-                          spineOnLeft: spineOnLeft,
+                      // Clipped to the book's corners so it never pokes out
+                      // as a square behind a rounded cover.
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(
+                          style.bookCornerRadius,
                         ),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            _buildSheetFace(
+                              context,
+                              math.max(1, previewLayers),
+                              isBack: false,
+                              resolvedBuilder: resolvedSheetBuilder,
+                            ),
+                            if (coverAngle > 2.0 && coverAngle < 105.0)
+                              BookOpenCastShadow(
+                                strength: math.sin(
+                                  coverAngle * math.pi / 180.0,
+                                ),
+                                spread: ui.lerpDouble(
+                                  0.62,
+                                  0.20,
+                                  (coverAngle / 105.0).clamp(0.0, 1.0),
+                                )!,
+                                spineOnLeft: spineOnLeft,
+                              ),
+                          ],
+                        ),
+                      ),
                       for (int i = 0; i < previewLayers; i++)
                         buildUnfoldingPreview(i),
                     ],
@@ -789,22 +803,16 @@ class _BookOpenTransitionLayerState extends State<BookOpenTransitionLayer> {
               ),
             ),
           ),
-        // Live destination widget (always keeps the same tree structure so its
-        // State is never unmounted; hands off pixel-perfect at settled).
-        ExcludeSemantics(
-          excluding: !settled,
-          child: Opacity(
-            opacity: destOpacity,
-            child: ClipPath(
-              clipper: destClipper,
-              clipBehavior: destClipBehavior,
-              child: Transform(
-                alignment: Alignment.topLeft,
-                transform: destMatrix,
-                child: destChild,
-              ),
-            ),
-          ),
+        // Live destination widget (always keeps the same keyed slot & tree
+        // structure so its State and SemanticsNodes are never unmounted or
+        // reparented; hands off pixel-perfect at settled).
+        _buildDestinationSlot(
+          destChild: destChild,
+          settled: settled,
+          opacity: destOpacity,
+          transform: destMatrix,
+          clipper: destClipper,
+          clipBehavior: destClipBehavior,
         ),
         // 28-strip flexible 3D curved-paper layer for the final destination
         // sheet itself (Chapter 1) bending & unrolling smoothly onto the book!
@@ -838,6 +846,7 @@ class _BookOpenTransitionLayerState extends State<BookOpenTransitionLayer> {
                     perspective: style.perspective,
                     isCover: true,
                     opacity: coverOpacity,
+                    cornerRadius: style.bookCornerRadius,
                     front: _buildCoverFront(),
                     back: _buildSheetFace(
                       context,
@@ -890,7 +899,10 @@ class _BookOpenTransitionLayerState extends State<BookOpenTransitionLayer> {
         curve: Curves.easeOut,
       ).transform(t);
       final Rect clipRect = Rect.lerp(bookRect, flight.bounds, outerClipT)!;
-      destClipper = _FixedRectPathClipper(clipRect);
+      destClipper = _FixedRectPathClipper(
+        clipRect,
+        radius: style.bookCornerRadius * (1.0 - outerClipT),
+      );
       destClipBehavior = Clip.antiAlias;
     }
 
@@ -910,20 +922,13 @@ class _BookOpenTransitionLayerState extends State<BookOpenTransitionLayer> {
             zoom: zoom,
             spineOnLeft: spineOnLeft,
           ),
-        ExcludeSemantics(
-          excluding: !settled,
-          child: Opacity(
-            opacity: destOpacity,
-            child: ClipPath(
-              clipper: destClipper,
-              clipBehavior: destClipBehavior,
-              child: Transform(
-                alignment: Alignment.topLeft,
-                transform: destMatrix,
-                child: destChild,
-              ),
-            ),
-          ),
+        _buildDestinationSlot(
+          destChild: destChild,
+          settled: settled,
+          opacity: destOpacity,
+          transform: destMatrix,
+          clipper: destClipper,
+          clipBehavior: destClipBehavior,
         ),
         if (!settled)
           _buildFlippingSheets(
@@ -937,6 +942,38 @@ class _BookOpenTransitionLayerState extends State<BookOpenTransitionLayer> {
             spineOnLeft: spineOnLeft,
           ),
       ],
+    );
+  }
+
+  Widget _buildDestinationSlot({
+    required Widget destChild,
+    required bool settled,
+    required double opacity,
+    required Matrix4 transform,
+    AlignmentGeometry transformAlignment = Alignment.topLeft,
+    CustomClipper<Path>? clipper,
+    Clip clipBehavior = Clip.none,
+  }) {
+    return IgnorePointer(
+      key: _destSlotKey,
+      ignoring: !settled,
+      child: Opacity(
+        opacity: opacity,
+        // Keep destination semantics attached while the route animates so
+        // OverlayPortal descendants (such as Tooltips on close/back buttons)
+        // never lose their traversalParent while dismissing, which causes
+        // Windows ui::AXTree "will not be in the tree" errors.
+        alwaysIncludeSemantics: true,
+        child: ClipPath(
+          clipper: clipper,
+          clipBehavior: clipBehavior,
+          child: Transform(
+            alignment: transformAlignment,
+            transform: transform,
+            child: destChild,
+          ),
+        ),
+      ),
     );
   }
 
@@ -996,6 +1033,7 @@ class _BookOpenTransitionLayerState extends State<BookOpenTransitionLayer> {
             pageColor: style.pageColor,
             spineOnLeft: spineOnLeft,
             progress: stackThickness,
+            borderRadius: style.bookCornerRadius,
           );
 
     return Positioned.fromRect(
@@ -1006,6 +1044,7 @@ class _BookOpenTransitionLayerState extends State<BookOpenTransitionLayer> {
             scale: liftFactor,
             child: DecoratedBox(
               decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(style.bookCornerRadius),
                 boxShadow: shadowColor == null || shadowStrength <= 0.005
                     ? null
                     : [
@@ -1104,6 +1143,7 @@ class _BookOpenTransitionLayerState extends State<BookOpenTransitionLayer> {
         perspective: style.perspective,
         isCover: i == 0,
         opacity: opacity,
+        cornerRadius: style.bookCornerRadius,
         front: _buildSheetFace(
           context,
           i,
@@ -1191,13 +1231,20 @@ class _BookOpenTransitionLayerState extends State<BookOpenTransitionLayer> {
 }
 
 class _FixedRectPathClipper extends CustomClipper<Path> {
-  const _FixedRectPathClipper(this.rect);
+  const _FixedRectPathClipper(this.rect, {this.radius = 0.0});
 
   final Rect rect;
 
-  @override
-  Path getClip(Size size) => Path()..addRect(rect);
+  /// Corner radius, matching the book's corners while it is closed.
+  final double radius;
 
   @override
-  bool shouldReclip(_FixedRectPathClipper oldClipper) => oldClipper.rect != rect;
+  Path getClip(Size size) => radius <= 0.0
+      ? (Path()..addRect(rect))
+      : (Path()
+          ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius))));
+
+  @override
+  bool shouldReclip(_FixedRectPathClipper oldClipper) =>
+      oldClipper.rect != rect || oldClipper.radius != radius;
 }

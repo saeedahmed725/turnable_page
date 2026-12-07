@@ -9,6 +9,7 @@
 // Notice that book covers do NOT pass a manual sheetBuilder: TurnablePage
 // automatically supplies its real pages to BookOpenRoute!
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart' show timeDilation;
 import 'package:turnable_page/turnable_page.dart';
 
 void main() => runApp(const BookOpenDemoApp());
@@ -137,6 +138,18 @@ class _LibraryScreenState extends State<_LibraryScreen> {
                 ],
               ),
             ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: FilterChip(
+                  label: const Text('Slow motion ×10'),
+                  selected: timeDilation > 1.0,
+                  onSelected: (on) =>
+                      setState(() => timeDilation = on ? 10.0 : 1.0),
+                ),
+              ),
+            ),
             SizedBox(
               height: 240,
               child: ListView.separated(
@@ -215,6 +228,8 @@ class _CoverTile extends StatelessWidget {
             animationStyle: animationStyle,
             riffleCount: 3,
             pageStackDepth: 8,
+            // Same radius as the cover below.
+            bookCornerRadius: 6,
           ),
           builder: (_) => _ReaderScreen(book: book),
         ),

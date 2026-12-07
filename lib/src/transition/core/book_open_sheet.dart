@@ -42,6 +42,7 @@ class BookOpenSheet extends StatelessWidget {
     required this.front,
     required this.back,
     this.opacity = 1.0,
+    this.cornerRadius = 0.0,
   });
 
   /// Current rotation angle from closed (`0°`) to open (`180°`).
@@ -66,6 +67,10 @@ class BookOpenSheet extends StatelessWidget {
 
   /// Opacity multiplier (used to gently tuck away finished sheets at handoff).
   final double opacity;
+
+  /// Corner radius the face and its lighting are clipped to, so shading never
+  /// paints square corners outside a rounded cover or page.
+  final double cornerRadius;
 
   @override
   Widget build(BuildContext context) {
@@ -113,6 +118,12 @@ class BookOpenSheet extends StatelessWidget {
         ),
       ],
     );
+    if (cornerRadius > 0.0) {
+      face = ClipRRect(
+        borderRadius: BorderRadius.circular(cornerRadius),
+        child: face,
+      );
+    }
 
     Widget result = Transform(
       alignment: spineOnLeft ? Alignment.centerLeft : Alignment.centerRight,

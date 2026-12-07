@@ -74,8 +74,15 @@ class _PageStackPainter extends CustomPainter {
 
     final double sideThickness = maxThickness * 0.72;
     final double bottomThickness = maxThickness;
+    final double direction = spineOnLeft ? 1.0 : -1.0;
 
-    // Slight warm-gray shading for the stacked block edge.
+    // Every page is the book's own rounded shape, shifted a little further
+    // toward the fore-edge and bottom. The cover is painted on top, so only
+    // the slivers sticking out show, and they follow the cover's corners
+    // exactly instead of poking out as square wedges.
+    final double radius = borderRadius.clamp(0.0, size.shortestSide / 2);
+    final Rect bookRect = Offset.zero & size;
+
     final Color baseEdge = Color.lerp(
       pageColor,
       const Color(0xFF9E988E),
@@ -87,107 +94,26 @@ class _PageStackPainter extends CustomPainter {
       0.42,
     )!;
 
-    // 1. Bottom page block (trapezoid tucked cleanly along the bottom edge).
-    final Path bottomPath = Path();
-    if (spineOnLeft) {
-      bottomPath
-        ..moveTo(0, size.height)
-        ..lineTo(size.width, size.height)
-        ..lineTo(size.width + sideThickness, size.height + bottomThickness)
-        ..lineTo(bottomThickness * 0.25, size.height + bottomThickness)
-        ..close();
-    } else {
-      bottomPath
-        ..moveTo(0, size.height)
-        ..lineTo(size.width, size.height)
-        ..lineTo(
-          size.width - bottomThickness * 0.25,
-          size.height + bottomThickness,
-        )
-        ..lineTo(-sideThickness, size.height + bottomThickness)
-        ..close();
-    }
-
-    final Paint bottomPaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [pageColor, baseEdge, deepEdge],
-        stops: const [0.0, 0.65, 1.0],
-      ).createShader(
-        Rect.fromLTWH(
-          -sideThickness,
-          size.height,
-          size.width + sideThickness * 2,
-          bottomThickness,
-        ),
-      );
-    canvas.drawPath(bottomPath, bottomPaint);
-
-    // 2. Outer vertical page block (right edge in LTR, left edge in RTL).
-    final Path sidePath = Path();
-    if (spineOnLeft) {
-      sidePath
-        ..moveTo(size.width, 0)
-        ..lineTo(size.width + sideThickness, bottomThickness * 0.45)
-        ..lineTo(size.width + sideThickness, size.height + bottomThickness)
-        ..lineTo(size.width, size.height)
-        ..close();
-    } else {
-      sidePath
-        ..moveTo(0, 0)
-        ..lineTo(-sideThickness, bottomThickness * 0.45)
-        ..lineTo(-sideThickness, size.height + bottomThickness)
-        ..lineTo(0, size.height)
-        ..close();
-    }
-
-    final Paint sidePaint = Paint()
-      ..shader = LinearGradient(
-        begin: spineOnLeft ? Alignment.centerLeft : Alignment.centerRight,
-        end: spineOnLeft ? Alignment.centerRight : Alignment.centerLeft,
-        colors: [pageColor, baseEdge, deepEdge],
-        stops: const [0.0, 0.55, 1.0],
-      ).createShader(
-        Rect.fromLTWH(
-          spineOnLeft ? size.width : -sideThickness,
-          0,
-          sideThickness,
-          size.height + bottomThickness,
-        ),
-      );
-    canvas.drawPath(sidePath, sidePaint);
-
-    // 3. Individual crisp page-edge lines across bottom and side blocks.
-    final int visibleLines = math.max(2, (depth * progress).round());
     final Paint linePaint = Paint()
       ..color = const Color(0x28000000)
       ..strokeWidth = 0.65
       ..style = PaintingStyle.stroke;
 
-    for (int i = 1; i < visibleLines; i++) {
-      final double f = i / visibleLines;
-      final double y = size.height + bottomThickness * f;
-      final double dx = sideThickness * f;
-      if (spineOnLeft) {
-        final double xStart = bottomThickness * 0.25 * f;
-        final double xCorner = size.width + dx;
-        canvas.drawLine(Offset(xStart, y), Offset(xCorner, y), linePaint);
-        canvas.drawLine(
-          Offset(xCorner, bottomThickness * 0.45 * f),
-          Offset(xCorner, y),
-          linePaint,
-        );
-      } else {
-        final double xEnd = size.width - bottomThickness * 0.25 * f;
-        final double xCorner = -dx;
-        canvas.drawLine(Offset(xCorner, y), Offset(xEnd, y), linePaint);
-        canvas.drawLine(
-          Offset(xCorner, bottomThickness * 0.45 * f),
-          Offset(xCorner, y),
-          linePaint,
-        );
-      }
+    final int layers = math.max(2, (depth * progress).round());
+    // Deepest page first so nearer pages paint over it.
+    for (int i = layers; i >= 1; i--) {
+      final double f = i / layers;
+      final RRect page = RRect.fromRectAndRadius(
+        bookRect.shift(
+          Offset(direction * sideThickness * f, bottomThickness * f),
+        ),
+        Radius.circular(radius),
+      );
+      final Color color = f > 0.5
+          ? Color.lerp(baseEdge, deepEdge, (f - 0.5) * 2.0)!
+          : Color.lerp(pageColor, baseEdge, f * 2.0)!;
+      canvas.drawRRect(page, Paint()..color = color);
+      canvas.drawRRect(page, linePaint);
     }
   }
 

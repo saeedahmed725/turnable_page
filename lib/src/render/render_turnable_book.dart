@@ -1521,7 +1521,7 @@ class RenderTurnableBook extends RenderBox
   }
 
   void _handlePointerDown(Offset position, [double? timeMs]) {
-    if (isZoomed) return;
+    if (isZoomed || !settings.enableGestures) return;
 
     final point = model.Point(position.dx, position.dy);
 
@@ -1533,6 +1533,12 @@ class RenderTurnableBook extends RenderBox
   }
 
   void _handlePointerMove(Offset position, [double? timeMs]) {
+    if (!settings.enableGestures) {
+      // Frozen while a touch was already down: drop a turn it started.
+      if (_isDragging) pageFlip.abortFlip();
+      _resetGestureState();
+      return;
+    }
     if (isZoomed || _isInvalidDirectionLocked) return;
 
     final point = model.Point(position.dx, position.dy);
@@ -1666,7 +1672,10 @@ class RenderTurnableBook extends RenderBox
   }
 
   void _handlePointerUp(Offset position, [double? timeMs]) {
-    if (isZoomed || _isVerticalScrollLocked || _isInvalidDirectionLocked) {
+    if (isZoomed ||
+        !settings.enableGestures ||
+        _isVerticalScrollLocked ||
+        _isInvalidDirectionLocked) {
       pageFlip.abortFlip();
       _resetGestureState();
       return;

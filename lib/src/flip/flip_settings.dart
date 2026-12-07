@@ -221,6 +221,12 @@ class FlipSettings {
   /// they are drawn up to 1.8x stronger there. Light paper is unchanged.
   final bool adaptiveShadows;
 
+  /// Whether touches, drags, taps and the mouse can turn pages (default
+  /// `true`). Set it to `false` to freeze the book while the app takes over
+  /// the page, e.g. for a drawing or text-selection mode. It applies at once,
+  /// even to a touch that is already down. The controller still turns pages.
+  final bool enableGestures;
+
   /// Shadow strength actually used: [maxShadowOpacity], scaled up on dark
   /// paper when [adaptiveShadows] is on.
   double get effectiveShadowOpacity {
@@ -348,6 +354,7 @@ class FlipSettings {
     this.keyboardNavigation = true,
     this.mouseWheelNavigation = false,
     this.adaptiveShadows = true,
+    this.enableGestures = true,
     this.pageBackgroundColor = const Color(0xFFFFFFFF),
     this.pageBorderColor,
   }) : pageViewMode =
@@ -407,6 +414,7 @@ class FlipSettings {
     bool? keyboardNavigation,
     bool? mouseWheelNavigation,
     bool? adaptiveShadows,
+    bool? enableGestures,
     Color? pageBackgroundColor,
     Color? pageBorderColor,
   }) {
@@ -470,6 +478,7 @@ class FlipSettings {
       keyboardNavigation: keyboardNavigation ?? this.keyboardNavigation,
       mouseWheelNavigation: mouseWheelNavigation ?? this.mouseWheelNavigation,
       adaptiveShadows: adaptiveShadows ?? this.adaptiveShadows,
+      enableGestures: enableGestures ?? this.enableGestures,
       pageBackgroundColor: pageBackgroundColor ?? this.pageBackgroundColor,
       pageBorderColor: pageBorderColor ?? this.pageBorderColor,
     );

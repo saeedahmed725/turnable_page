@@ -3,13 +3,15 @@ import 'dart:developer';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:pdfrx/pdfrx.dart';
 
 import '../../turnable_page.dart';
 
+part 'turnable_pdf_controller.dart';
+
 /// Enum representing the source of the PDF document
-enum PdfSource { asset, network, file }
+enum PdfSource { asset, network, file, data, custom }
 
 /// Typedef for loading state builder
 typedef LoadingBuilder =
@@ -24,14 +26,60 @@ typedef ErrorBuilder =
       VoidCallback? onRetry,
     );
 
-/// A widget that loads a PDF (asset, network, or file) using pdfrx,
+/// Builds widgets drawn over a PDF page (stamps, notes, annotations of your
+/// own...). They fill the page box; [page] gives the page size in PDF points
+/// ([PdfPage.width], [PdfPage.height]) to map PDF coordinates, the page is
+/// fitted and centered in the box (BoxFit.contain).
+typedef TurnablePdfOverlaysBuilder =
+    List<Widget> Function(
+      BuildContext context,
+      PdfPage page,
+      int pageIndex,
+      BoxConstraints constraints,
+    );
+
+/// Reads [size] bytes of the PDF at [position] into [buffer] and returns how
+/// many it read. See [TurnablePdf.custom].
+typedef PdfCustomReader =
+    FutureOr<int> Function(Uint8List buffer, int position, int size);
+
+/// How [TurnablePdf] renders each page (pdfrx's `PdfPageView` options).
+@immutable
+class TurnablePdfPageOptions {
+  const TurnablePdfPageOptions({
+    this.maximumDpi,
+    this.rotation,
+    this.backgroundColor,
+    this.decorationBuilder,
+  });
+
+  /// The highest resolution a page image is rendered at. By default 300 dpi
+  /// times the zoom factor (see `FlipSettings.maxScale`), so zoomed pages
+  /// stay sharp. Lower it to save memory on large pages.
+  final double? maximumDpi;
+
+  /// Shows every page with this rotation instead of its own. Search
+  /// highlights, links and [TurnablePdf.pageOverlaysBuilder] turn with it.
+  final PdfPageRotation? rotation;
+
+  /// Color behind the page image while it renders.
+  final Color? backgroundColor;
+
+  /// Wraps the page image (pdfrx `PdfPageViewDecorationBuilder`), e.g. to
+  /// tint it or add a frame. `pageImage` is null until the page renders.
+  final PdfPageViewDecorationBuilder? decorationBuilder;
+}
+
+/// A widget that loads a PDF (asset, network, file or bytes) using pdfrx,
 /// renders each page and displays it with page-turn animation via [TurnablePage].
 ///
+/// Give it a [TurnablePdfController] to search the text (matches are
+/// highlighted on the pages), jump between matches, read the outline, go to
+/// a page number or a PDF destination, and reach the loaded pdfrx
+/// [PdfDocument] for anything else pdfrx offers. A plain
+/// [PageFlipController] works too, with page turning only.
+///
 /// Parameters:
-/// - [source]: The source type of the PDF (asset, network, or file).
-/// - [assetPath]: The asset path for loading the PDF from assets.
-/// - [networkUrl]: The URL for loading the PDF from the network.
-/// - [filePath]: The file path for loading the PDF from the local file system.
 /// - [pageViewMode]: The mode for displaying pages (single or double).
 /// - [pagePadding]: The padding around each page.
 /// - [boxDecoration]: The decoration for the page container.
@@ -41,13 +89,21 @@ typedef ErrorBuilder =
 /// - [loadingBuilder]: Custom builder for loading state. If null, uses default loading UI.
 /// - [errorBuilder]: Custom builder for error state. If null, uses default error UI.
 /// - [aspectRatio]: The aspect ratio for the PDF pages.
-/// - [autoResponseSize]: Whether to automatically adjust the response size.
-/// - [controller]: Optional [PageFlipController] to control the page flip behavior.
+/// - [controller]: Optional [TurnablePdfController] (or [PageFlipController]).
+/// - [passwordProvider]: Asked for the password of a protected PDF.
+/// - [onDocumentLoaded]: Called with the pdfrx [PdfDocument] once it opens.
+/// - [searchMatchColor] / [activeSearchMatchColor]: search highlight colors.
+/// - [pageOverlaysBuilder]: Extra widgets drawn over each page.
 class TurnablePdf extends StatefulWidget {
   final PdfSource _source;
   final String? _assetPath;
   final String? _networkUrl;
   final String? _filePath;
+  final Uint8List? _data;
+  final String? _sourceName;
+
+  /// Controls the book. Pass a [TurnablePdfController] for the PDF
+  /// features (search, outline, destinations, the [PdfDocument]).
   final PageFlipController? controller;
   final PageViewMode pageViewMode;
   final EdgeInsets pagePadding;
@@ -73,6 +129,54 @@ class TurnablePdf extends StatefulWidget {
   final double? aspectRatio;
   final TextDirection? textDirection;
 
+  /// Asked for the password of a password-protected PDF; return `null` to
+  /// give up. It is asked again while the password is wrong.
+  final PdfPasswordProvider? passwordProvider;
+
+  /// Try opening without a password before asking [passwordProvider]
+  /// (default `true`).
+  final bool firstAttemptByEmptyPassword;
+
+  /// Called with the pdfrx [PdfDocument] once it is open (its pages,
+  /// outline, permissions, text... see pdfrx).
+  final void Function(PdfDocument document)? onDocumentLoaded;
+
+  /// Color of the search matches (see [TurnablePdfController.search]).
+  final Color searchMatchColor;
+
+  /// Color of the selected search match.
+  final Color activeSearchMatchColor;
+
+  /// Extra widgets drawn over each page.
+  final TurnablePdfOverlaysBuilder? pageOverlaysBuilder;
+
+  /// How each page is rendered (resolution, rotation, background...).
+  final TurnablePdfPageOptions pageOptions;
+
+  /// Load pages only when they are first shown instead of all at once:
+  /// opens large documents faster. Default `false`.
+  final bool useProgressiveLoading;
+
+  /// [TurnablePdf.network]: reports the download, `totalBytes` is null
+  /// when the server does not say the size.
+  final PdfDownloadProgressCallback? onDownloadProgress;
+
+  /// [TurnablePdf.network]: gives up the download after this long.
+  final Duration? timeout;
+
+  /// [TurnablePdf.network]: on the web, send cookies and credentials with
+  /// the request (CORS `withCredentials`).
+  final bool withCredentials;
+
+  /// [TurnablePdf.network]: read only the parts of the file that are
+  /// needed with HTTP range requests, when the server supports them.
+  final bool preferRangeAccess;
+
+  final PdfCustomReader? _customRead;
+  final int? _customFileSize;
+  final int? _maxSizeToCacheOnMemory;
+  final void Function()? _onCustomDispose;
+
   /// Internal constructor for [TurnablePdf].
   ///
   /// See parameter descriptions in [TurnablePdf].
@@ -81,6 +185,8 @@ class TurnablePdf extends StatefulWidget {
     String? assetPath,
     String? networkUrl,
     String? filePath,
+    Uint8List? data,
+    String? sourceName,
     this.controller,
     this.pageViewMode = PageViewMode.single,
     this.pagePadding = EdgeInsets.zero,
@@ -95,26 +201,37 @@ class TurnablePdf extends StatefulWidget {
     this.errorBuilder,
     this.aspectRatio,
     this.textDirection,
+    this.passwordProvider,
+    this.firstAttemptByEmptyPassword = true,
+    this.onDocumentLoaded,
+    this.searchMatchColor = const Color(0x66FFEB3B),
+    this.activeSearchMatchColor = const Color(0x99FF9800),
+    this.pageOverlaysBuilder,
+    this.pageOptions = const TurnablePdfPageOptions(),
+    this.useProgressiveLoading = false,
+    this.onDownloadProgress,
+    this.timeout,
+    this.withCredentials = false,
+    this.preferRangeAccess = false,
+    PdfCustomReader? customRead,
+    int? customFileSize,
+    int? maxSizeToCacheOnMemory,
+    void Function()? onCustomDispose,
     super.key,
   }) : _source = source,
+       _customRead = customRead,
+       _customFileSize = customFileSize,
+       _maxSizeToCacheOnMemory = maxSizeToCacheOnMemory,
+       _onCustomDispose = onCustomDispose,
        _assetPath = assetPath,
        _networkUrl = networkUrl,
-       _filePath = filePath;
+       _filePath = filePath,
+       _data = data,
+       _sourceName = sourceName;
 
   /// Create a TurnablePdf from an asset.
   ///
-  /// [assetPath]: The asset path of the PDF.
-  /// [pageViewMode]: The mode for displaying pages (default: single).
-  /// [pagePadding]: The padding around each page.
-  /// [boxDecoration]: The decoration for the page container.
-  /// [settings]: The flip animation settings for [TurnablePage].
-  /// [onPageChanged]: Callback when the visible page(s) change.
-  /// [loadingBuilder]: Custom builder for loading state.
-  /// [errorBuilder]: Custom builder for error state.
-  /// [aspectRatio]: The aspect ratio for the PDF pages.
-  /// [autoResponseSize]: Whether to automatically adjust the response size.
-  /// [textDirection]: Reading direction (LTR/RTL). If null, auto-detects from Directionality.
-  /// [key]: Optional widget key.
+  /// [assetPath]: The asset path of the PDF. See [TurnablePdf] for the rest.
   factory TurnablePdf.asset(
     String assetPath, {
     PageFlipController? controller,
@@ -130,6 +247,14 @@ class TurnablePdf extends StatefulWidget {
     ErrorBuilder? errorBuilder,
     double? aspectRatio,
     TextDirection? textDirection,
+    PdfPasswordProvider? passwordProvider,
+    bool firstAttemptByEmptyPassword = true,
+    void Function(PdfDocument document)? onDocumentLoaded,
+    Color searchMatchColor = const Color(0x66FFEB3B),
+    Color activeSearchMatchColor = const Color(0x99FF9800),
+    TurnablePdfOverlaysBuilder? pageOverlaysBuilder,
+    TurnablePdfPageOptions pageOptions = const TurnablePdfPageOptions(),
+    bool useProgressiveLoading = false,
     Key? key,
   }) => TurnablePdf._internal(
     source: PdfSource.asset,
@@ -147,23 +272,21 @@ class TurnablePdf extends StatefulWidget {
     errorBuilder: errorBuilder,
     aspectRatio: aspectRatio,
     textDirection: textDirection,
+    passwordProvider: passwordProvider,
+    firstAttemptByEmptyPassword: firstAttemptByEmptyPassword,
+    onDocumentLoaded: onDocumentLoaded,
+    searchMatchColor: searchMatchColor,
+    activeSearchMatchColor: activeSearchMatchColor,
+    pageOverlaysBuilder: pageOverlaysBuilder,
+    pageOptions: pageOptions,
+    useProgressiveLoading: useProgressiveLoading,
     key: key,
   );
 
   /// Create a TurnablePdf from a network URL.
   ///
-  /// [url]: The network URL of the PDF.
-  /// [pageViewMode]: The mode for displaying pages (default: single).
-  /// [pagePadding]: The padding around each page.
-  /// [boxDecoration]: The decoration for the page container.
-  /// [headers]: Optional HTTP headers for the network request.
-  /// [settings]: The flip animation settings for [TurnablePage].
-  /// [onPageChanged]: Callback when the visible page(s) change.
-  /// [loadingBuilder]: Custom builder for loading state.
-  /// [errorBuilder]: Custom builder for error state.
-  /// [aspectRatio]: The aspect ratio for the PDF pages.
-  /// [autoResponseSize]: Whether to automatically adjust the response size.
-  /// [key]: Optional widget key.
+  /// [url]: The network URL of the PDF. [headers]: Optional HTTP headers.
+  /// See [TurnablePdf] for the rest.
   factory TurnablePdf.network(
     String url, {
     PageFlipController? controller,
@@ -171,6 +294,10 @@ class TurnablePdf extends StatefulWidget {
     EdgeInsets pagePadding = EdgeInsets.zero,
     BoxDecoration? boxDecoration,
     Map<String, String>? headers,
+    PdfDownloadProgressCallback? onDownloadProgress,
+    Duration? timeout,
+    bool withCredentials = false,
+    bool preferRangeAccess = false,
     FlipSettings? settings,
     void Function(int leftPageIndex, int rightPageIndex)? onPageChanged,
     void Function(FlipDirection direction)? onPageTurn,
@@ -180,6 +307,14 @@ class TurnablePdf extends StatefulWidget {
     ErrorBuilder? errorBuilder,
     double? aspectRatio,
     TextDirection? textDirection,
+    PdfPasswordProvider? passwordProvider,
+    bool firstAttemptByEmptyPassword = true,
+    void Function(PdfDocument document)? onDocumentLoaded,
+    Color searchMatchColor = const Color(0x66FFEB3B),
+    Color activeSearchMatchColor = const Color(0x99FF9800),
+    TurnablePdfOverlaysBuilder? pageOverlaysBuilder,
+    TurnablePdfPageOptions pageOptions = const TurnablePdfPageOptions(),
+    bool useProgressiveLoading = false,
     Key? key,
   }) => TurnablePdf._internal(
     source: PdfSource.network,
@@ -189,6 +324,10 @@ class TurnablePdf extends StatefulWidget {
     pagePadding: pagePadding,
     boxDecoration: boxDecoration,
     headers: headers,
+    onDownloadProgress: onDownloadProgress,
+    timeout: timeout,
+    withCredentials: withCredentials,
+    preferRangeAccess: preferRangeAccess,
     settings: settings,
     onPageChanged: onPageChanged,
     onPageTurn: onPageTurn,
@@ -198,30 +337,27 @@ class TurnablePdf extends StatefulWidget {
     errorBuilder: errorBuilder,
     aspectRatio: aspectRatio,
     textDirection: textDirection,
+    passwordProvider: passwordProvider,
+    firstAttemptByEmptyPassword: firstAttemptByEmptyPassword,
+    onDocumentLoaded: onDocumentLoaded,
+    searchMatchColor: searchMatchColor,
+    activeSearchMatchColor: activeSearchMatchColor,
+    pageOverlaysBuilder: pageOverlaysBuilder,
+    pageOptions: pageOptions,
+    useProgressiveLoading: useProgressiveLoading,
     key: key,
   );
 
   /// Create a TurnablePdf from a file path.
   ///
-  /// [filePath]: The local file path of the PDF.
-  /// [pageViewMode]: The mode for displaying pages (default: single).
-  /// [pagePadding]: The padding around each page.
-  /// [boxDecoration]: The decoration for the page container.
-  /// [settings]: The flip animation settings for [TurnablePage].
-  /// [onPageChanged]: Callback when the visible page(s) change.
-  /// [loadingBuilder]: Custom builder for loading state.
-  /// [errorBuilder]: Custom builder for error state.
-  /// [aspectRatio]: The aspect ratio for the PDF pages.
-  /// [autoResponseSize]: Whether to automatically adjust the response size.
-  /// [textDirection]: Reading direction (LTR/RTL). If null, auto-detects from Directionality.
-  /// [key]: Optional widget key.
+  /// [filePath]: The local file path of the PDF. See [TurnablePdf] for the
+  /// rest.
   factory TurnablePdf.file(
     String filePath, {
     PageFlipController? controller,
-
     PageViewMode pageViewMode = PageViewMode.single,
     EdgeInsets pagePadding = EdgeInsets.zero,
-    int dpi = 144,
+    @Deprecated('Unused: pages render at screen resolution.') int dpi = 144,
     BoxDecoration? boxDecoration,
     FlipSettings? settings,
     void Function(int leftPageIndex, int rightPageIndex)? onPageChanged,
@@ -232,6 +368,14 @@ class TurnablePdf extends StatefulWidget {
     ErrorBuilder? errorBuilder,
     double? aspectRatio,
     TextDirection? textDirection,
+    PdfPasswordProvider? passwordProvider,
+    bool firstAttemptByEmptyPassword = true,
+    void Function(PdfDocument document)? onDocumentLoaded,
+    Color searchMatchColor = const Color(0x66FFEB3B),
+    Color activeSearchMatchColor = const Color(0x99FF9800),
+    TurnablePdfOverlaysBuilder? pageOverlaysBuilder,
+    TurnablePdfPageOptions pageOptions = const TurnablePdfPageOptions(),
+    bool useProgressiveLoading = false,
     Key? key,
   }) => TurnablePdf._internal(
     source: PdfSource.file,
@@ -249,6 +393,140 @@ class TurnablePdf extends StatefulWidget {
     errorBuilder: errorBuilder,
     aspectRatio: aspectRatio,
     textDirection: textDirection,
+    passwordProvider: passwordProvider,
+    firstAttemptByEmptyPassword: firstAttemptByEmptyPassword,
+    onDocumentLoaded: onDocumentLoaded,
+    searchMatchColor: searchMatchColor,
+    activeSearchMatchColor: activeSearchMatchColor,
+    pageOverlaysBuilder: pageOverlaysBuilder,
+    pageOptions: pageOptions,
+    useProgressiveLoading: useProgressiveLoading,
+    key: key,
+  );
+
+  /// Create a TurnablePdf from the bytes of a PDF (downloaded yourself,
+  /// picked by the user, generated...).
+  ///
+  /// [sourceName] names the document in logs and the loading builder.
+  /// See [TurnablePdf] for the rest.
+  factory TurnablePdf.data(
+    Uint8List data, {
+    String sourceName = 'memory',
+    PageFlipController? controller,
+    PageViewMode pageViewMode = PageViewMode.single,
+    EdgeInsets pagePadding = EdgeInsets.zero,
+    BoxDecoration? boxDecoration,
+    FlipSettings? settings,
+    void Function(int leftPageIndex, int rightPageIndex)? onPageChanged,
+    void Function(FlipDirection direction)? onPageTurn,
+    bool enableLinks = true,
+    void Function(PdfLink link)? onLinkTap,
+    LoadingBuilder? loadingBuilder,
+    ErrorBuilder? errorBuilder,
+    double? aspectRatio,
+    TextDirection? textDirection,
+    PdfPasswordProvider? passwordProvider,
+    bool firstAttemptByEmptyPassword = true,
+    void Function(PdfDocument document)? onDocumentLoaded,
+    Color searchMatchColor = const Color(0x66FFEB3B),
+    Color activeSearchMatchColor = const Color(0x99FF9800),
+    TurnablePdfOverlaysBuilder? pageOverlaysBuilder,
+    TurnablePdfPageOptions pageOptions = const TurnablePdfPageOptions(),
+    bool useProgressiveLoading = false,
+    Key? key,
+  }) => TurnablePdf._internal(
+    source: PdfSource.data,
+    data: data,
+    sourceName: sourceName,
+    controller: controller,
+    pageViewMode: pageViewMode,
+    pagePadding: pagePadding,
+    boxDecoration: boxDecoration,
+    settings: settings,
+    onPageChanged: onPageChanged,
+    onPageTurn: onPageTurn,
+    enableLinks: enableLinks,
+    onLinkTap: onLinkTap,
+    loadingBuilder: loadingBuilder,
+    errorBuilder: errorBuilder,
+    aspectRatio: aspectRatio,
+    textDirection: textDirection,
+    passwordProvider: passwordProvider,
+    firstAttemptByEmptyPassword: firstAttemptByEmptyPassword,
+    onDocumentLoaded: onDocumentLoaded,
+    searchMatchColor: searchMatchColor,
+    activeSearchMatchColor: activeSearchMatchColor,
+    pageOverlaysBuilder: pageOverlaysBuilder,
+    pageOptions: pageOptions,
+    useProgressiveLoading: useProgressiveLoading,
+    key: key,
+  );
+
+  /// Create a TurnablePdf that reads the PDF through [read], for sources the
+  /// other constructors do not cover (an encrypted store, a database, a
+  /// custom protocol...). pdfrx calls [read] for the parts it needs.
+  ///
+  /// [fileSize] is the PDF size in bytes and [sourceName] names it (it must
+  /// be unique per document: pdfrx caches by it). Files up to
+  /// [maxSizeToCacheOnMemory] bytes are read once and kept in memory.
+  /// [onDispose] is called when the document is closed.
+  /// See [TurnablePdf] for the rest.
+  factory TurnablePdf.custom({
+    required PdfCustomReader read,
+    required int fileSize,
+    required String sourceName,
+    int? maxSizeToCacheOnMemory,
+    void Function()? onDispose,
+    PageFlipController? controller,
+    PageViewMode pageViewMode = PageViewMode.single,
+    EdgeInsets pagePadding = EdgeInsets.zero,
+    BoxDecoration? boxDecoration,
+    FlipSettings? settings,
+    void Function(int leftPageIndex, int rightPageIndex)? onPageChanged,
+    void Function(FlipDirection direction)? onPageTurn,
+    bool enableLinks = true,
+    void Function(PdfLink link)? onLinkTap,
+    LoadingBuilder? loadingBuilder,
+    ErrorBuilder? errorBuilder,
+    double? aspectRatio,
+    TextDirection? textDirection,
+    PdfPasswordProvider? passwordProvider,
+    bool firstAttemptByEmptyPassword = true,
+    void Function(PdfDocument document)? onDocumentLoaded,
+    Color searchMatchColor = const Color(0x66FFEB3B),
+    Color activeSearchMatchColor = const Color(0x99FF9800),
+    TurnablePdfOverlaysBuilder? pageOverlaysBuilder,
+    TurnablePdfPageOptions pageOptions = const TurnablePdfPageOptions(),
+    bool useProgressiveLoading = false,
+    Key? key,
+  }) => TurnablePdf._internal(
+    source: PdfSource.custom,
+    sourceName: sourceName,
+    customRead: read,
+    customFileSize: fileSize,
+    maxSizeToCacheOnMemory: maxSizeToCacheOnMemory,
+    onCustomDispose: onDispose,
+    controller: controller,
+    pageViewMode: pageViewMode,
+    pagePadding: pagePadding,
+    boxDecoration: boxDecoration,
+    settings: settings,
+    onPageChanged: onPageChanged,
+    onPageTurn: onPageTurn,
+    enableLinks: enableLinks,
+    onLinkTap: onLinkTap,
+    loadingBuilder: loadingBuilder,
+    errorBuilder: errorBuilder,
+    aspectRatio: aspectRatio,
+    textDirection: textDirection,
+    passwordProvider: passwordProvider,
+    firstAttemptByEmptyPassword: firstAttemptByEmptyPassword,
+    onDocumentLoaded: onDocumentLoaded,
+    searchMatchColor: searchMatchColor,
+    activeSearchMatchColor: activeSearchMatchColor,
+    pageOverlaysBuilder: pageOverlaysBuilder,
+    pageOptions: pageOptions,
+    useProgressiveLoading: useProgressiveLoading,
     key: key,
   );
 
@@ -265,8 +543,16 @@ class _TurnablePdfState extends State<TurnablePdf> {
   Color get _paperColor =>
       widget.settings?.pageBackgroundColor ?? const Color(0xFFFFFFFF);
 
-  late final PageFlipController _controller;
+  late PageFlipController _controller;
+  PageFlipController? _ownController;
   Future<PdfDocument?>? _pdfFuture;
+  PdfDocument? _document;
+  int _loadId = 0;
+
+  TurnablePdfController? get _pdfController =>
+      _controller is TurnablePdfController
+      ? _controller as TurnablePdfController
+      : null;
 
   /// Pages are rendered sharper when zoom is on, up to the maximum zoom
   /// (capped at 3x to bound memory).
@@ -280,6 +566,11 @@ class _TurnablePdfState extends State<TurnablePdf> {
   void _openLink(PdfLink link) {
     final dest = link.dest;
     if (dest == null) return;
+    final pdf = _pdfController;
+    if (pdf != null) {
+      pdf.goToDest(dest);
+      return;
+    }
     final page = dest.pageNumber - 1;
     if (page >= 0 && page < _controller.pageCount) {
       _controller.animateToPage(page);
@@ -289,16 +580,63 @@ class _TurnablePdfState extends State<TurnablePdf> {
   @override
   void initState() {
     super.initState();
-    _controller = widget.controller ?? PageFlipController();
+    _controller =
+        widget.controller ?? (_ownController = TurnablePdfController());
     _initializePdf();
   }
 
+  @override
+  void didUpdateWidget(TurnablePdf oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.controller != oldWidget.controller) {
+      final doc = _document;
+      if (doc != null) _pdfController?._detachDocument(doc);
+      _ownController?.dispose();
+      _ownController = null;
+      _controller =
+          widget.controller ?? (_ownController = TurnablePdfController());
+      if (doc != null) _pdfController?._attachDocument(doc);
+    }
+  }
+
+  @override
+  void dispose() {
+    _releaseDocument();
+    _ownController?.dispose();
+    super.dispose();
+  }
+
+  void _releaseDocument() {
+    final doc = _document;
+    if (doc == null) return;
+    _document = null;
+    _pdfController?._detachDocument(doc);
+    doc.dispose();
+  }
+
   void _initializePdf() {
-    _pdfFuture = _loadPdfDocument();
+    _releaseDocument();
+    final load = ++_loadId;
+    _pdfFuture = _loadPdfDocument().then((doc) {
+      // Unmounted, or a retry started another load meanwhile.
+      if (!mounted || load != _loadId) {
+        doc?.dispose();
+        return null;
+      }
+      if (doc != null) {
+        _document = doc;
+        _pdfController?._attachDocument(doc);
+        widget.onDocumentLoaded?.call(doc);
+      }
+      return doc;
+    });
   }
 
   /// Load PDF document based on the source type
   Future<PdfDocument?> _loadPdfDocument() async {
+    final password = widget.passwordProvider;
+    final emptyFirst = widget.firstAttemptByEmptyPassword;
+    final progressive = widget.useProgressiveLoading;
     try {
       switch (widget._source) {
         case PdfSource.asset:
@@ -306,7 +644,12 @@ class _TurnablePdfState extends State<TurnablePdf> {
             throw Exception('Asset path is required for asset source');
           }
           log('Loading PDF from asset: ${widget._assetPath}');
-          return await PdfDocument.openAsset(widget._assetPath!);
+          return await PdfDocument.openAsset(
+            widget._assetPath!,
+            passwordProvider: password,
+            firstAttemptByEmptyPassword: emptyFirst,
+            useProgressiveLoading: progressive,
+          );
 
         case PdfSource.network:
           if (widget._networkUrl == null) {
@@ -318,6 +661,13 @@ class _TurnablePdfState extends State<TurnablePdf> {
           return await PdfDocument.openUri(
             Uri.parse(widget._networkUrl!),
             headers: widget.headers,
+            progressCallback: widget.onDownloadProgress,
+            timeout: widget.timeout,
+            withCredentials: widget.withCredentials,
+            preferRangeAccess: widget.preferRangeAccess,
+            passwordProvider: password,
+            firstAttemptByEmptyPassword: emptyFirst,
+            useProgressiveLoading: progressive,
           );
 
         case PdfSource.file:
@@ -329,7 +679,35 @@ class _TurnablePdfState extends State<TurnablePdf> {
           if (!await file.exists()) {
             throw Exception('File does not exist: ${widget._filePath}');
           }
-          return await PdfDocument.openFile(widget._filePath!);
+          return await PdfDocument.openFile(
+            widget._filePath!,
+            passwordProvider: password,
+            firstAttemptByEmptyPassword: emptyFirst,
+            useProgressiveLoading: progressive,
+          );
+
+        case PdfSource.data:
+          log('Loading PDF from data: ${widget._sourceName}');
+          return await PdfDocument.openData(
+            widget._data!,
+            sourceName: widget._sourceName,
+            passwordProvider: password,
+            firstAttemptByEmptyPassword: emptyFirst,
+            useProgressiveLoading: progressive,
+          );
+
+        case PdfSource.custom:
+          log('Loading PDF from custom source: ${widget._sourceName}');
+          return await PdfDocument.openCustom(
+            read: widget._customRead!,
+            fileSize: widget._customFileSize!,
+            sourceName: widget._sourceName!,
+            passwordProvider: password,
+            firstAttemptByEmptyPassword: emptyFirst,
+            useProgressiveLoading: progressive,
+            maxSizeToCacheOnMemory: widget._maxSizeToCacheOnMemory,
+            onDispose: widget._onCustomDispose,
+          );
       }
     } catch (e) {
       log('Error loading PDF: $e');
@@ -501,6 +879,11 @@ class _TurnablePdfState extends State<TurnablePdf> {
                   renderScale: _renderScale,
                   links: widget.enableLinks,
                   onLinkTap: widget.onLinkTap ?? _openLink,
+                  controller: _pdfController,
+                  searchMatchColor: widget.searchMatchColor,
+                  activeSearchMatchColor: widget.activeSearchMatchColor,
+                  overlaysBuilder: widget.pageOverlaysBuilder,
+                  options: widget.pageOptions,
                 ),
               );
             },
@@ -518,6 +901,10 @@ class _TurnablePdfState extends State<TurnablePdf> {
         return 'Network: ${widget._networkUrl ?? 'Unknown'}';
       case PdfSource.file:
         return 'File: ${widget._filePath ?? 'Unknown'}';
+      case PdfSource.data:
+        return 'Data: ${widget._sourceName ?? 'memory'}';
+      case PdfSource.custom:
+        return 'Custom: ${widget._sourceName ?? 'Unknown'}';
     }
   }
 }
@@ -609,8 +996,18 @@ class _PdfPage extends StatelessWidget {
     required this.renderScale,
     required this.links,
     required this.onLinkTap,
+    required this.controller,
+    required this.searchMatchColor,
+    required this.activeSearchMatchColor,
+    required this.overlaysBuilder,
+    required this.options,
   });
 
+  final TurnablePdfPageOptions options;
+  final TurnablePdfController? controller;
+  final Color searchMatchColor;
+  final Color activeSearchMatchColor;
+  final TurnablePdfOverlaysBuilder? overlaysBuilder;
   final PdfDocument document;
   final int pageNumber;
 
@@ -625,6 +1022,12 @@ class _PdfPage extends StatelessWidget {
       document: document,
       pageNumber: pageNumber,
       alignment: Alignment.center,
+      // PdfPageView caps the render at maximumDpi, which would undo the
+      // sharper rendering for zoom below.
+      maximumDpi: options.maximumDpi ?? 300 * renderScale,
+      rotationOverride: options.rotation,
+      backgroundColor: options.backgroundColor,
+      decorationBuilder: options.decorationBuilder,
     );
     // PdfPageView renders at its size times the device pixel ratio, so a
     // higher ratio keeps text sharp when the page is zoomed in.
@@ -635,46 +1038,86 @@ class _PdfPage extends StatelessWidget {
         child: view,
       );
     }
-    if (!links) return view;
     final page = document.pages[pageNumber - 1];
+    final search = controller;
+    final overlays = overlaysBuilder;
+    if (!links && search == null && overlays == null) return view;
+    // The overlays are laid out on the page as stored and turned with it,
+    // so their PDF coordinates stay right when the page is shown rotated.
+    final turns =
+        ((options.rotation ?? page.rotation).index - page.rotation.index) & 3;
     return Stack(
       fit: StackFit.expand,
       children: [
         view,
-        FutureBuilder<List<PdfLink>>(
-          future: page.loadLinks(compact: true),
-          builder: (context, snapshot) {
-            final list = snapshot.data;
-            if (list == null || list.isEmpty) return const SizedBox.shrink();
-            return LayoutBuilder(
-              builder: (context, constraints) {
-                // The page is fitted and centered in the box (BoxFit.contain).
-                final scale = math.min(
-                  constraints.maxWidth / page.width,
-                  constraints.maxHeight / page.height,
-                );
-                final ox = (constraints.maxWidth - page.width * scale) / 2;
-                final oy = (constraints.maxHeight - page.height * scale) / 2;
-                return Stack(
-                  children: [
-                    for (final link in list)
-                      for (final r in link.rects)
-                        Positioned(
-                          left: ox + r.left * scale,
-                          // PDF y grows upwards from the bottom of the page.
-                          top: oy + (page.height - r.top) * scale,
-                          width: r.width * scale,
-                          height: r.height * scale,
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () => onLinkTap(link),
-                          ),
-                        ),
-                  ],
-                );
-              },
-            );
-          },
+        RotatedBox(
+          quarterTurns: turns,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (search != null)
+                _SearchHighlights(
+                  controller: search,
+                  pageIndex: pageNumber - 1,
+                  pageWidth: page.width,
+                  pageHeight: page.height,
+                  color: searchMatchColor,
+                  activeColor: activeSearchMatchColor,
+                ),
+              if (overlays != null)
+                LayoutBuilder(
+                  builder: (context, constraints) => Stack(
+                    fit: StackFit.expand,
+                    children: overlays(
+                      context,
+                      page,
+                      pageNumber - 1,
+                      constraints,
+                    ),
+                  ),
+                ),
+              if (links)
+                FutureBuilder<List<PdfLink>>(
+                  future: page.loadLinks(compact: true),
+                  builder: (context, snapshot) {
+                    final list = snapshot.data;
+                    if (list == null || list.isEmpty) {
+                      return const SizedBox.shrink();
+                    }
+                    return LayoutBuilder(
+                      builder: (context, constraints) {
+                        // The page is fitted and centered in the box (BoxFit.contain).
+                        final scale = math.min(
+                          constraints.maxWidth / page.width,
+                          constraints.maxHeight / page.height,
+                        );
+                        final ox =
+                            (constraints.maxWidth - page.width * scale) / 2;
+                        final oy =
+                            (constraints.maxHeight - page.height * scale) / 2;
+                        return Stack(
+                          children: [
+                            for (final link in list)
+                              for (final r in link.rects)
+                                Positioned(
+                                  left: ox + r.left * scale,
+                                  // PDF y grows upwards from the bottom of the page.
+                                  top: oy + (page.height - r.top) * scale,
+                                  width: r.width * scale,
+                                  height: r.height * scale,
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () => onLinkTap(link),
+                                  ),
+                                ),
+                          ],
+                        );
+                      },
+                    );
+                  },
+                ),
+            ],
+          ),
         ),
       ],
     );

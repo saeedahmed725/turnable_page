@@ -27,6 +27,9 @@ class PlaygroundApp extends StatelessWidget {
   }
 }
 
+/// How the book opens from its cover (see BookOpenRoute).
+enum OpenStyle { unfold, flip, flyOnly }
+
 /// Everything the panel can change. Values equal to the package defaults
 /// are left out of the generated code.
 class Config {
@@ -58,6 +61,55 @@ class Config {
   bool mouseWheelNavigation = false;
   bool keyboardNavigation = true;
   double paperGloss = 0.0;
+
+  OpenStyle openStyle = OpenStyle.unfold;
+  int openDuration = 1400;
+  int riffleCount = 4;
+
+  BookOpenStyle openingStyle() => BookOpenStyle(
+    duration: Duration(milliseconds: openDuration),
+    animationStyle: openStyle == OpenStyle.flip
+        ? BookOpenAnimationStyle.flip
+        : BookOpenAnimationStyle.unfold,
+    phases: openStyle == OpenStyle.flyOnly
+        ? BookOpenPhases.flyOnly
+        : BookOpenPhases.standard,
+    riffleCount: riffleCount,
+  );
+
+  String transitionCode() {
+    final st = <String>[
+      if (openStyle == OpenStyle.flip)
+        'animationStyle: BookOpenAnimationStyle.flip,',
+      if (openStyle == OpenStyle.flyOnly) 'phases: BookOpenPhases.flyOnly,',
+      if (openDuration != 1400)
+        'duration: Duration(milliseconds: $openDuration),',
+      if (riffleCount != 4) 'riffleCount: $riffleCount,',
+    ];
+    final b = StringBuffer()
+      ..writeln('// The cover, in your list:')
+      ..writeln('BookOpenSource(tag: book.id, child: MyCover(book))')
+      ..writeln()
+      ..writeln('// On tap:')
+      ..writeln('Navigator.of(context).push(')
+      ..writeln('  BookOpenRoute(')
+      ..writeln('    tag: book.id,')
+      ..writeln('    builder: (context) => BookOpenTarget(')
+      ..writeln('      tag: book.id,')
+      ..writeln('      child: TurnablePage(/* the setup above */),')
+      ..writeln('    ),');
+    if (st.isNotEmpty) {
+      b.writeln('    style: const BookOpenStyle(');
+      for (final l in st) {
+        b.writeln('      $l');
+      }
+      b.writeln('    ),');
+    }
+    b
+      ..writeln('  ),')
+      ..write(');');
+    return b.toString();
+  }
 
   Color get paper => darkPaper ? const Color(0xFF22201D) : Colors.white;
 
@@ -159,6 +211,23 @@ class _PlaygroundPageState extends State<PlaygroundPage> {
     version++;
   });
 
+  static const _bookTag = 'playground-book';
+
+  /// Opens the same book, full screen, with the book-open transition.
+  void openBook() {
+    Navigator.of(context).push(
+      BookOpenRoute<void>(
+        tag: _bookTag,
+        style: c.openingStyle(),
+        builder: (context) => _OpenedBook(
+          tag: _bookTag,
+          config: c,
+          onPageButton: (i) => snack('Button on page ${i + 1} tapped'),
+        ),
+      ),
+    );
+  }
+
   void snack(String text) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -189,9 +258,15 @@ class _PlaygroundPageState extends State<PlaygroundPage> {
       showCode: showCode,
       onToggleCode: () => setState(() => showCode = !showCode),
       onCopy: () {
-        Clipboard.setData(ClipboardData(text: c.code()));
+        Clipboard.setData(
+          ClipboardData(text: '${c.code()}\n\n${c.transitionCode()}'),
+        );
         snack('Code copied');
       },
+      cover: BookOpenSource(
+        tag: _bookTag,
+        child: _CoverTile(rtl: c.rtl, onTap: openBook),
+      ),
     );
     final nav = _NavBar(
       controller: controller,
@@ -269,6 +344,119 @@ class _BookArea extends StatelessWidget {
           dark: c.darkPaper,
           rtl: c.rtl,
           onButton: () => onPageButton(index),
+        ),
+      ),
+    );
+  }
+}
+
+/// The playground book opened full screen by the book-open transition.
+class _OpenedBook extends StatelessWidget {
+  const _OpenedBook({
+    required this.tag,
+    required this.config,
+    required this.onPageButton,
+  });
+
+  final Object tag;
+  final Config config;
+  final ValueChanged<int> onPageButton;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = config;
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: SafeArea(
+        child: Stack(
+          children: [
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 56, 20, 20),
+                child: BookOpenTarget(
+                  tag: tag,
+                  child: TurnablePage(
+                    pageCount: c.pageCount,
+                    pageViewMode: c.mode,
+                    textDirection: c.rtl
+                        ? TextDirection.rtl
+                        : TextDirection.ltr,
+                    enableZoom: c.enableZoom,
+                    enableDoubleTapZoom: c.enableDoubleTapZoom,
+                    settings: c.settings(0),
+                    coverSideBuilder: (context, side, constraints) =>
+                        _Endpaper(side: side, rtl: c.rtl),
+                    builder: (context, index, constraints) => _DemoPage(
+                      index: index,
+                      count: c.pageCount,
+                      dark: c.darkPaper,
+                      rtl: c.rtl,
+                      onButton: () => onPageButton(index),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            PositionedDirectional(
+              top: 8,
+              start: 8,
+              child: IconButton.filledTonal(
+                tooltip: 'Close the book',
+                icon: const Icon(Icons.close),
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The closed book in the panel: tap it to open it with the transition.
+class _CoverTile extends StatelessWidget {
+  const _CoverTile({required this.rtl, required this.onTap});
+
+  final bool rtl;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: Container(
+          width: 96,
+          height: 136,
+          decoration: BoxDecoration(
+            color: _DemoPage._tints[0],
+            borderRadius: BorderRadius.circular(4),
+            boxShadow: const [
+              BoxShadow(
+                blurRadius: 10,
+                offset: Offset(0, 4),
+                color: Color(0x40000000),
+              ),
+            ],
+          ),
+          padding: const EdgeInsets.all(10),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.auto_stories, color: Colors.white, size: 30),
+              const SizedBox(height: 8),
+              Text(
+                rtl ? 'الغلاف' : 'Turnable Page',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -533,6 +721,7 @@ class _Panel extends StatelessWidget {
     required this.showCode,
     required this.onToggleCode,
     required this.onCopy,
+    required this.cover,
   });
 
   final Config config;
@@ -540,6 +729,9 @@ class _Panel extends StatelessWidget {
   final bool showCode;
   final VoidCallback onToggleCode;
   final VoidCallback onCopy;
+
+  /// The closed book that opens with the book-open transition.
+  final Widget cover;
 
   @override
   Widget build(BuildContext context) {
@@ -658,7 +850,7 @@ class _Panel extends StatelessWidget {
               borderRadius: BorderRadius.circular(10),
             ),
             child: SelectableText(
-              c.code(),
+              '${c.code()}\n\n${c.transitionCode()}',
               style: const TextStyle(
                 fontFamily: 'monospace',
                 fontSize: 12.5,
@@ -835,6 +1027,50 @@ class _Panel extends StatelessWidget {
             40,
             (v) => c.pageCount = v.round(),
             divisions: 36,
+            fmt: (v) => '${v.round()}',
+          ),
+          header('Book-open transition'),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+            child: Row(
+              children: [
+                cover,
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Text(
+                    'Tap the cover: it flies out, opens in 3D and zooms into '
+                    'the book (BookOpenRoute).',
+                    style: t.textTheme.bodySmall,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          segmented<OpenStyle>(
+            const [
+              (OpenStyle.unfold, 'Unfold'),
+              (OpenStyle.flip, 'Flip'),
+              (OpenStyle.flyOnly, 'Fly only'),
+            ],
+            c.openStyle,
+            (v) => c.openStyle = v,
+          ),
+          slider(
+            'Duration',
+            c.openDuration.toDouble(),
+            600,
+            3000,
+            (v) => c.openDuration = v.round(),
+            divisions: 24,
+            fmt: (v) => '${v.round()} ms',
+          ),
+          slider(
+            'Riffled pages',
+            c.riffleCount.toDouble(),
+            0,
+            10,
+            (v) => c.riffleCount = v.round(),
+            divisions: 10,
             fmt: (v) => '${v.round()}',
           ),
         ],

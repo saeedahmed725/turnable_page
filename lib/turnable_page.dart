@@ -11,6 +11,10 @@ export 'src/flip/flip_settings.dart' show FlipSettings;
 export 'src/event/event_object.dart' show WidgetEvent, EventCallback;
 export 'src/widgets/turnable_page_view.dart';
 export 'src/widgets/turnable_pdf.dart';
+
+// pdfrx, so the whole PdfDocument API (pages, text, outline, links,
+// permissions...) is usable without adding pdfrx to your pubspec.
+export 'package:pdfrx/pdfrx.dart';
 export 'src/widgets/turnable_images.dart';
 
 // Book-open route transition (independent of the reader).

@@ -2,6 +2,38 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2.3.0 - 2026-12-07
+### ✨ Features
+- **Book-open route transition** (`BookOpenRoute`): any widget (a cover image, a card, a gradient) lifts from where it is, flies to the center, opens in 3D around its spine with riffling pages, and zooms into the destination screen. Popping plays it in reverse, back to where the source is now (even after scrolling). Mark the cover with `BookOpenSource(tag:)`, optionally mark where it lands with `BookOpenTarget(tag:)`, and push `BookOpenRoute(tag:, builder:)`.
+  - Two styles (`BookOpenStyle.animationStyle`): `unfold` (the cover swings open while the pages unfold inward from the spine) and `flip` (cover and pages rotate outward as an open spread).
+  - **Real pages while opening**: a `TurnablePage` (and so `TurnablePdf` and `TurnableImages`) inside the destination supplies its own pages to the opening book, through `BookOpenSheetProvider`. Other destinations can use `BookOpenSheetProvider` too, or set `BookOpenStyle.sheetBuilder`.
+  - Everything can be tuned with `BookOpenStyle`: duration, phases (`BookOpenPhases`: lift, fly, reveal, open, zoom, barrier, each can be skipped; `BookOpenPhases.flyOnly` for a simple card expand), spine side (follows the text direction by default), open angle, perspective, number of riffled pages, paper color, page stack (`pageStackDepth`, `pageStackBuilder`, `DefaultPageStack`), corner radius, dimmed and blurred background, shadow and cover fit.
+  - Works for any widget, not only books, and uses only the Flutter SDK. It can be imported on its own with `package:turnable_page/book_open_transition.dart`.
+  - Safe fallbacks: a fade and slight scale when the source is missing or off-screen (deep links), and a plain fade when the system asks for reduced motion (`respectReduceMotion`).
+- **`TurnablePdfController`**: a controller made for `TurnablePdf`. It does everything `PageFlipController` does, plus:
+  - **Search** with `search('word')` (a `String` or a `RegExp`): every match is highlighted on the pages and the book turns to the first match on or after the current page. Results arrive page by page (`isSearching`, `searchProgress`). Move between matches with `nextMatch()`, `previousMatch()` and `goToMatch(i)`, read `searchMatches`, `matchCount`, `currentMatch`, and remove the highlights with `clearSearch()`. Colors: `searchMatchColor` and `activeSearchMatchColor` on `TurnablePdf`.
+  - **Navigation**: `goToPageNumber(n)` (1-based, like PDF readers), `goToDest(dest)`, `goToOutline(node)` and `showPage(index)`, with an animation or as a jump (`animateNavigation`, or `animate:` on each call). A page already on screen is not turned to again.
+  - **Outline** (table of contents) with `loadOutline()`, the text of a page with `getPageText(i)`, and the loaded pdfrx `PdfDocument` with `document`, for anything else pdfrx offers.
+- **pdfrx is re-exported**: its whole API (`PdfDocument`, `PdfPage`, `PdfLink`, `PdfOutlineNode`...) is available from `package:turnable_page/turnable_page.dart`, without adding pdfrx to your pubspec.
+- **More ways to open a PDF**: `TurnablePdf.data(bytes)` for a PDF in memory, and `TurnablePdf.custom(read:, fileSize:, sourceName:)` for any other source (an encrypted store, a database...).
+- **Password-protected PDFs**: `passwordProvider` and `firstAttemptByEmptyPassword`.
+- **Network loading options** on `TurnablePdf.network`: `onDownloadProgress`, `timeout`, `withCredentials` (web) and `preferRangeAccess`. `useProgressiveLoading` on every constructor loads pages only when they are first shown, so large documents open faster.
+- **Page options** (`pageOptions: TurnablePdfPageOptions(...)`): `maximumDpi`, `rotation` (search highlights, links and overlays turn with the page), `backgroundColor` and `decorationBuilder`.
+- **`pageOverlaysBuilder`** on `TurnablePdf`: draw your own widgets over each page (stamps, notes, annotations).
+- **`onDocumentLoaded`** on `TurnablePdf`: receives the `PdfDocument` once it is open.
+- **`PageFlipController.isPageVisible(index)`**: whether a page is on screen, also as the other half of a two-page spread.
+- **`FlipSettings.enableGestures`** (default `true`): set it to `false` to freeze the book while your app takes over the page, such as a drawing or text-selection mode. The controller still turns pages.
+
+### 🐛 Fixes
+- **`animateToPage` never completed** when the page was already on screen as the other half of a two-page spread: no turn started, so nothing finished the `Future`. It now completes with `true` at once.
+- **Zoomed PDF pages were capped at 300 dpi**, which undid the sharper rendering for zoom on large screens. The limit now follows the zoom factor (`TurnablePdfPageOptions.maximumDpi` to change it).
+- **`TurnablePdf` never closed its `PdfDocument`**, and the controller it creates when none is given was never disposed.
+- **Retry while a PDF was still loading** could show the older document.
+
+### 🔧 Changes
+- `PdfSource` has two new values, `data` and `custom`. A `switch` over `PdfSource` in your code needs the new cases.
+- The `dpi` parameter of `TurnablePdf.file` is deprecated: it was never used. Use `TurnablePdfPageOptions.maximumDpi`.
+
 ## 2.2.0 - 2026-11-27
 ### ⚠️ Breaking changes
 - **`PaperBoundaryDecoration` is removed**, with the `paperBoundaryDecoration` and `pagesBoundaryIsEnabled` parameters of `TurnablePage`, `TurnablePdf` and `TurnableImages`. Delete these arguments. For the look of a real book, use `FlipSettings(showPageEdges: true)`, whose page stacks follow the reading position.

@@ -13,12 +13,17 @@ A high-performance Flutter package that provides a realistic **3D page-flipping 
 |:---:|:---:|:---:|
 | ![Flutter page flip animation in a two-page book spread](https://raw.githubusercontent.com/saeedahmed725/turnable_page/main/demo/desktop-fliping.gif) | ![Flutter page curl animation on mobile, single page](https://raw.githubusercontent.com/saeedahmed725/turnable_page/main/demo/mobile-fliping.gif) | ![Flutter flipbook switching between single and double page](https://raw.githubusercontent.com/saeedahmed725/turnable_page/main/demo/responsiveness.gif) |
 
+| Book-open transition |
+|:---:|
+| ![Flutter book-open route transition: a cover flies out of a list, opens in 3D and zooms into a page-flip reader](https://raw.githubusercontent.com/saeedahmed725/turnable_page/main/demo/book-open-transition.gif) |
+
 ## Features
 
 - **Realistic page curl**: bending paper, a white back side, and shadows on the fold, the spine and the page below.
 - **Interactive pages**: buttons, text fields and scroll views inside a page keep working. Pages are live widgets, not screenshots.
 - **Single, double or `auto` layout**: one page on phones, a two-page spread on tablets and desktop.
-- **PDF flipbook**: open a PDF from an asset, a URL or a file with `TurnablePdf`. Links in the PDF are tappable, and zoomed pages stay sharp.
+- **PDF flipbook**: open a PDF from an asset, a URL, a file or bytes with `TurnablePdf`. Search the text with highlighted matches, jump to a page or a chapter of the outline, open password-protected files, and tap links. Zoomed pages stay sharp.
+- **Book-open transition**: a cover flies from your list, opens in 3D with riffling pages, and zooms into the reader. Works with any widget and any screen.
 - **Image books**: comics, manga, catalogs and photo albums with `TurnableImages`, with the next pages loaded ahead.
 - **Hard covers**: covers (or every page) swing as stiff boards instead of bending.
 - **Page edges**: thin stacks beside the pages show how much is left. In a spread, the left one grows and the right one shrinks as you read. A single page shows only the stack of pages left to read.
@@ -38,7 +43,7 @@ A high-performance Flutter package that provides a realistic **3D page-flipping 
 
 ```yaml
 dependencies:
-  turnable_page: ^2.2.0
+  turnable_page: ^2.3.0
 ```
 
 ```dart
@@ -213,11 +218,77 @@ Then open the document:
 TurnablePdf.asset('assets/catalog.pdf', pageViewMode: PageViewMode.auto);
 TurnablePdf.network('https://example.com/magazine.pdf', headers: {'Authorization': token});
 TurnablePdf.file('/path/to/book.pdf');
+TurnablePdf.data(bytes); // a PDF in memory
 ```
 
-`TurnablePdf` accepts the same `controller`, `settings`, `onPageChanged` and `textDirection` as `TurnablePage`, plus `loadingBuilder` and `errorBuilder`. PDF rendering is provided by [pdfrx](https://pub.dev/packages/pdfrx).
+`TurnablePdf` accepts the same `controller`, `settings`, `onPageChanged` and `textDirection` as `TurnablePage`, plus `loadingBuilder` and `errorBuilder`. PDF rendering is provided by [pdfrx](https://pub.dev/packages/pdfrx), which this package re-exports: its whole API is available without adding it to your pubspec.
 
-Links in the PDF are tappable (`enableLinks`, on by default): a link to another page turns to it. Pass `onLinkTap: (link) => ...` to open web links, for example with url_launcher. With zoom on, pages are rendered at a higher resolution so text stays sharp when zoomed in.
+### Search, outline and go to page
+
+Give the book a `TurnablePdfController`. It turns pages like `PageFlipController`, and also searches the text, highlights the matches and moves between them:
+
+```dart
+final controller = TurnablePdfController();
+
+TurnablePdf.asset('assets/book.pdf', controller: controller);
+
+await controller.search('flutter'); // highlights every match, turns to the first
+await controller.nextMatch();       // or previousMatch(), goToMatch(i)
+controller.clearSearch();
+
+await controller.goToPageNumber(12); // 1-based, like PDF readers
+
+final outline = await controller.loadOutline(); // table of contents
+await controller.goToOutline(outline.first);
+```
+
+`searchMatches`, `matchCount`, `currentMatchIndex`, `isSearching` and `searchProgress` describe the results, and the controller notifies its listeners as they change, so a search bar can rebuild with `ListenableBuilder`. `controller.document` is the loaded pdfrx `PdfDocument`, for anything else (page text, permissions, rendering a page to an image...).
+
+### Links, passwords and loading
+
+Links in the PDF are tappable (`enableLinks`, on by default): a link to another page turns to it. Pass `onLinkTap: (link) => ...` to open web links, for example with url_launcher.
+
+```dart
+TurnablePdf.network(
+  url,
+  passwordProvider: () => askPassword(context), // protected PDFs
+  onDownloadProgress: (received, [total]) => progress.value = received / (total ?? 1),
+  timeout: const Duration(seconds: 30),
+  useProgressiveLoading: true, // large documents open faster
+  pageOptions: const TurnablePdfPageOptions(rotation: PdfPageRotation.clockwise90),
+  pageOverlaysBuilder: (context, page, index, constraints) => [MyStamp(index)],
+)
+```
+
+With zoom on, pages are rendered at a higher resolution so text stays sharp when zoomed in. `TurnablePdf.custom(read:, fileSize:, sourceName:)` reads a PDF from any other source.
+
+## Book-open transition
+
+Open a reader with a book that flies out of your list: the cover lifts, flies to the center, opens in 3D with its pages riffling, and zooms into the reader. Back plays it in reverse.
+
+<img src="https://raw.githubusercontent.com/saeedahmed725/turnable_page/main/demo/book-open-transition.gif" alt="Book-open transition from a cover to a page-flip reader" width="300">
+
+```dart
+// 1. The cover, anywhere in your list (any widget).
+BookOpenSource(tag: book.id, child: BookCover(book))
+
+// 2. Open the reader.
+Navigator.of(context).push(
+  BookOpenRoute(
+    tag: book.id,
+    builder: (context) => ReaderScreen(book),
+    style: const BookOpenStyle(animationStyle: BookOpenAnimationStyle.unfold),
+  ),
+);
+
+// 3. In the reader, optionally mark where the book lands.
+BookOpenTarget(
+  tag: book.id,
+  child: TurnablePage(pageCount: 120, builder: buildPage),
+)
+```
+
+A `TurnablePage`, `TurnablePdf` or `TurnableImages` in the reader shows its real pages while the book opens. Choose `unfold` (pages unfold from the spine) or `flip` (pages rotate out as a spread), and tune the timing, phases, angle, paper color, page stack and background with `BookOpenStyle`. The transition works for any widget, not only books, and can be imported alone with `package:turnable_page/book_open_transition.dart`.
 
 ## Right-to-left books
 
@@ -291,6 +362,7 @@ FlipSettings(
 | `flippingTime` | `700` | Turn animation duration in ms. |
 | `showCover` | `false` | Show the first and last pages alone, like covers. |
 | `flipOnTap` | `true` | Tap to turn and reserve the corners for turning. Set to `false` for tappable page content. |
+| `enableGestures` | `true` | Touches, drags, taps and the mouse turn pages. Set to `false` to freeze the book (drawing or selection modes); the controller still turns pages. |
 | `cornerTriggerAreaSize` | `0.2` | Size of the corner hot zone, as a fraction of the page diagonal. |
 | `enableInertia` | `true` | A fast fling finishes the turn. |
 | `enableEasing` | `true` | Eased turn animation. |
@@ -315,11 +387,11 @@ The full list, including the bend and inertia tuning values, is in the [API docs
 
 ## Documentation
 
-The [documentation website](https://saeedahmed725.github.io/turnable_page/) covers every feature in depth: gestures, events, PDF loading, styling, the full `FlipSettings` reference, recipes, migrating to 2.0, and troubleshooting.
+The [documentation website](https://saeedahmed725.github.io/turnable_page/) covers every feature in depth: gestures, events, PDF loading and search, the book-open transition, styling, the full `FlipSettings` reference, recipes, migrating to 2.0, and troubleshooting.
 
 ## Example app
 
-See [`example/`](https://github.com/saeedahmed725/turnable_page/tree/main/example) for a complete demo with all modes, PDF loading and controller usage.
+See [`example/`](https://github.com/saeedahmed725/turnable_page/tree/main/example) for a complete demo with all modes, PDF search and outline, controller usage, and the book-open transition (`flutter run -t lib/book_open_demo.dart`).
 
 ## Contributing
 

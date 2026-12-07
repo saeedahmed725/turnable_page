@@ -98,6 +98,15 @@ class PageFlipController extends ChangeNotifier {
     }
   }
 
+  /// Notifies listeners now, or after the current frame when called while a
+  /// frame is being built or painted. For subclasses.
+  @protected
+  void notifyListenersSafely() => _notifySafely();
+
+  /// Whether this controller has been disposed. For subclasses.
+  @protected
+  bool get isDisposed => _disposed;
+
   @override
   void dispose() {
     stopAutoPlay();
@@ -210,6 +219,18 @@ class PageFlipController extends ChangeNotifier {
   /// Check if there is a previous page available
   bool get hasPreviousPage => currentPageIndex > 0;
 
+  /// Whether the page at [pageIndex] is on screen: the current page, or
+  /// either half of the current two-page spread.
+  bool isPageVisible(int pageIndex) {
+    final book = _attached;
+    if (book == null) return false;
+    if (pageIndex == currentPageIndex) return true;
+    final pages = book.getPageCollection();
+    if (pages == null) return false;
+    final spread = pages.getSpreadIndexByPage(pageIndex);
+    return spread != null && spread == pages.getCurrentSpreadIndex();
+  }
+
   // ─────────────────────────────────────────────────────────────────────────────
   // ANIMATED NAVIGATION (Returns Future<bool> completing on animation finish)
   // ─────────────────────────────────────────────────────────────────────────────
@@ -275,7 +296,9 @@ class PageFlipController extends ChangeNotifier {
     FlipCorner corner = FlipCorner.top,
   ]) {
     if (pageIndex < 0 || pageIndex >= pageCount) return Future.value(false);
-    if (pageIndex == currentPageIndex) return Future.value(true);
+    // Already on screen (also as the other half of the spread): no turn
+    // would start, so nothing would complete the future.
+    if (isPageVisible(pageIndex)) return Future.value(true);
 
     final completer = Completer<bool>();
     late void Function(WidgetEvent) listener;
