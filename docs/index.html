@@ -606,7 +606,7 @@ controller.removeEventListener(PageFlipEvent.flip);</code></pre>
   <h3>Screen readers</h3>
   <p>Screen readers announce the current page ("Page 3 of 10") and can turn pages with the adjust gestures (swipe up or down on the book in TalkBack and VoiceOver). To translate the text:</p>
 <pre><code>TurnablePage(
-  semanticsValueBuilder: (index, count) =&gt; 'صفحة ${index + 1} من $count',
+  semanticsValueBuilder: (index, count) =&gt; 'Page ${index + 1} sur $count',
   // ...
 )</code></pre>
 </section>
